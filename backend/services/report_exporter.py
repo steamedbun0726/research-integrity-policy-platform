@@ -1,6 +1,7 @@
 import html
 import json
 import os
+import shutil
 import subprocess
 from datetime import datetime
 from pathlib import Path
@@ -68,6 +69,10 @@ def _find_cn_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | Ima
         r"C:\Windows\Fonts\msyhbd.ttc" if bold else r"C:\Windows\Fonts\msyh.ttc",
         r"C:\Windows\Fonts\simhei.ttf",
         r"C:\Windows\Fonts\simsun.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc" if bold else "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSerifCJK-Bold.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
     ]
     for path in candidates:
         if os.path.exists(path):
@@ -925,11 +930,10 @@ def render_report_html(report_id: int, include_audit_trail: bool = True) -> str:
 
 
 def export_report_pdf(report_id: int, include_audit_trail: bool = True) -> Path:
-    """Export publication-grade PDF via local Microsoft Edge / Chrome headless printing."""
+    """Export publication-grade PDF via headless Edge/Chrome, with automatic LibreOffice (soffice) fallback on Linux."""
     ensure_dirs()
     browser_bin = find_browser_binary()
-    if not browser_bin:
-        raise RuntimeError("未找到本机 Microsoft Edge 或 Chrome 浏览器，无法执行 HTML 转 PDF 打印。")
+    soffice_bin = shutil.which("soffice") or shutil.which("libreoffice")
 
     bundle = _load_report_bundle(report_id)
     rep = bundle["report"]
@@ -937,34 +941,56 @@ def export_report_pdf(report_id: int, include_audit_trail: bool = True) -> Path:
     uni_name = summary.get("university", {}).get("name", "高校")
     ver_code = summary.get("version", {}).get("version_code", "V6.1")
     safe_uni = "".join(ch for ch in uni_name if ch.isalnum() or "\u4e00" <= ch <= "\u9fff")
-
-    html_str = render_report_html(report_id, include_audit_trail=include_audit_trail)
-    html_file = EXPORT_DIR / f"_tmp_report_{report_id}.html"
     pdf_file = EXPORT_DIR / f"{safe_uni}_合规性检测报告_{ver_code}_V{rep['report_version']}_R{report_id}.pdf"
-    html_file.write_text(html_str, encoding="utf-8")
 
-    profile_dir = EXPORT_DIR / "_edge_profile"
-    profile_dir.mkdir(parents=True, exist_ok=True)
-    cmd = [
-        browser_bin,
-        "--headless=new",
-        "--disable-gpu",
-        "--no-sandbox",
-        "--no-first-run",
-        "--disable-extensions",
-        "--disable-background-networking",
-        f"--user-data-dir={str(profile_dir)}",
-        "--run-all-compositor-stages-before-draw",
-        "--no-pdf-header-footer",
-        f"--print-to-pdf={str(pdf_file)}",
-        html_file.as_uri(),
-    ]
-    res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
-    if not pdf_file.exists() or pdf_file.stat().st_size == 0:
-        cmd[1] = "--headless"
+    if browser_bin:
+        html_str = render_report_html(report_id, include_audit_trail=include_audit_trail)
+        html_file = EXPORT_DIR / f"_tmp_report_{report_id}.html"
+        html_file.write_text(html_str, encoding="utf-8")
+        profile_dir = EXPORT_DIR / "_edge_profile"
+        profile_dir.mkdir(parents=True, exist_ok=True)
+        cmd = [
+            browser_bin,
+            "--headless=new",
+            "--disable-gpu",
+            "--no-sandbox",
+            "--no-first-run",
+            "--disable-extensions",
+            "--disable-background-networking",
+            f"--user-data-dir={str(profile_dir)}",
+            "--run-all-compositor-stages-before-draw",
+            "--no-pdf-header-footer",
+            f"--print-to-pdf={str(pdf_file)}",
+            html_file.as_uri(),
+        ]
         res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
-    if not pdf_file.exists() or pdf_file.stat().st_size == 0:
-        raise RuntimeError(f"PDF 生成失败：{res.stderr[:300]}")
+        if not pdf_file.exists() or pdf_file.stat().st_size == 0:
+            cmd[1] = "--headless"
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        if not pdf_file.exists() or pdf_file.stat().st_size == 0:
+            raise RuntimeError(f"PDF 生成失败：{res.stderr[:300]}")
+    elif soffice_bin:
+        docx_path = export_report_docx(report_id, include_audit_trail=include_audit_trail)
+        lo_profile = EXPORT_DIR / "_lo_profile"
+        lo_profile.mkdir(parents=True, exist_ok=True)
+        cmd = [
+            soffice_bin,
+            f"-env:UserInstallation={lo_profile.as_uri()}",
+            "--headless",
+            "--convert-to",
+            "pdf",
+            "--outdir",
+            str(EXPORT_DIR),
+            str(docx_path),
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
+        converted = docx_path.with_suffix(".pdf")
+        if not converted.exists() or converted.stat().st_size == 0:
+            raise RuntimeError(f"LibreOffice 转 PDF 失败：{res.stderr[:300]}")
+        if converted != pdf_file:
+            converted.replace(pdf_file)
+    else:
+        raise RuntimeError("未找到本机 Edge/Chrome 或 LibreOffice (soffice)，无法导出 PDF。")
 
     with db_session() as conn:
         conn.execute("UPDATE detection_reports SET pdf_path = ? WHERE id = ?", (str(pdf_file), report_id))

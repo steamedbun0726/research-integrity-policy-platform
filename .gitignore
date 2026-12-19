@@ -1,5 +1,6 @@
-# Runtime database (contains user API keys and local session data - NEVER commit)
+# Runtime database & deployment assets (NEVER commit)
 backend/data/
+assets/
 *.db
 *.db-shm
 *.db-wal
