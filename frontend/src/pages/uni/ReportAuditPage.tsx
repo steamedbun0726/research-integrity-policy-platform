@@ -237,9 +237,9 @@ export default function ReportAuditPage({
             </select>
             {summary && (
               <div className="hidden lg:flex items-center gap-2 text-[11px] text-slate-600 pl-2 border-l border-slate-200">
-                <VerdictBadge verdict={summary.overall_completeness_grade || '基本完整'} />
+                <VerdictBadge verdict={summary.overall_completeness_grade || '基本达标'} />
                 <span>有 <b className="text-emerald-600">{summary.verdict_counts['已落实'] || 0}</b></span>
-                <span>基本完整 <b className="text-amber-600">{summary.verdict_counts['部分落实'] || 0}</b></span>
+                <span>基本达标 <b className="text-amber-600">{summary.verdict_counts['部分落实'] || 0}</b></span>
                 <span>完全没有 <b className="text-rose-600">{summary.verdict_counts['未落实'] || 0}</b></span>
                 <span>程序提示 <b>{summary.verdict_counts['待验证'] || 0}</b></span>
               </div>
@@ -447,7 +447,7 @@ export default function ReportAuditPage({
                     <label className="block text-[11px] font-semibold text-slate-600 mb-0.5">最终判定</label>
                     <select disabled={isReadOnly} value={reviewForm.final_verdict} onChange={(e) => setReviewForm({ ...reviewForm, final_verdict: e.target.value })} className="w-full rounded border border-slate-300 px-2 py-1 bg-white">
                       <option value="已落实">有（已有条款覆盖）</option>
-                      <option value="部分落实">基本完整（原则覆盖可细化）</option>
+                      <option value="部分落实">基本达标（原则覆盖可细化）</option>
                       <option value="未落实">完全没有（建议补充）</option>
                       <option value="待验证">程序提示（非实体缺失）</option>
                     </select>
@@ -522,17 +522,17 @@ export default function ReportAuditPage({
         {summary && (
           <div className="space-y-4 text-xs">
             <div>
-              <div className="font-bold text-slate-800 mb-2">一、六大制度类别完整性（全覆盖 / 有 / 基本完整 / 完全没有）</div>
+              <div className="font-bold text-slate-800 mb-2">一、六大制度类别完整性（全覆盖 / 有 / 基本达标 / 完全没有）</div>
               <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
                 {(summary.dimensions || []).map((d: any) => (
                   <div key={d.dim_code} className="p-2.5 rounded-lg border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <div className="font-semibold text-slate-800 truncate">{d.dim_name}</div>
                       <div className="text-[11px] text-slate-500 mt-0.5">
-                        有 {d['已落实'] || 0} · 基本完整 {d['部分落实'] || 0} · 无 {d['未落实'] || 0}
+                        有 {d['已落实'] || 0} · 基本达标 {d['部分落实'] || 0} · 无 {d['未落实'] || 0}
                       </div>
                     </div>
-                    <VerdictBadge verdict={d.completeness_grade || '基本完整'} />
+                    <VerdictBadge verdict={d.completeness_grade || '基本达标'} />
                   </div>
                 ))}
               </div>

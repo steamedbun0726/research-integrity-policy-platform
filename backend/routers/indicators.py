@@ -387,7 +387,7 @@ def export_collection_checklist(
         "上位政策依据",
         "包含具体收集要点",
         "本校对应文件名称与文号（请学校填写）",
-        "覆盖自查（有/基本完整/暂缺）",
+        "覆盖自查（有/基本达标/暂缺）",
     ]
     ws.append(headers)
     header_fill = PatternFill("solid", fgColor="1E3A8A")

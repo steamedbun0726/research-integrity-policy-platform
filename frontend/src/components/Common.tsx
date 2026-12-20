@@ -6,13 +6,14 @@ export function VerdictBadge({ verdict }: { verdict?: string }) {
   const v = verdict || '待核验'
   const labelMap: Record<string, string> = {
     已落实: '有',
-    部分落实: '基本完整',
+    部分落实: '基本达标',
     未落实: '完全没有',
     待验证: '程序提示',
     全覆盖: '全覆盖',
     有: '有',
-    基本完整: '基本完整',
-    基本有: '基本完整',
+    基本达标: '基本达标',
+    基本完整: '基本达标',
+    基本有: '基本达标',
     完全没有: '完全没有',
     程序提示: '程序提示',
   }
@@ -21,6 +22,7 @@ export function VerdictBadge({ verdict }: { verdict?: string }) {
     已落实: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     有: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     部分落实: 'bg-amber-50 text-amber-700 border-amber-200',
+    基本达标: 'bg-amber-50 text-amber-700 border-amber-200',
     基本完整: 'bg-amber-50 text-amber-700 border-amber-200',
     基本有: 'bg-amber-50 text-amber-700 border-amber-200',
     未落实: 'bg-rose-50 text-rose-700 border-rose-200',
@@ -65,7 +67,7 @@ export function PrincipleBanner({ compact = false }: { compact?: boolean }) {
     >
       <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0" />
       <span>
-        <b>建议性服务定位：</b>本系统<b>不打分、不排名、非考核评价</b>，采用“有就算”务实口径与按类别完整性分级（全覆盖 / 有 / 基本完整 / 完全没有），助力高校在修订制度前查漏补缺、厘清边界并借鉴兄弟高校优秀条款范例。
+        <b>建议性服务定位：</b>本系统<b>不打分、不排名、非考核评价</b>，采用“有就算”务实口径与按类别完整性分级（全覆盖 / 有 / 基本达标 / 完全没有），助力高校在修订制度前查漏补缺、厘清边界并借鉴兄弟高校优秀条款范例。
       </span>
     </div>
   )

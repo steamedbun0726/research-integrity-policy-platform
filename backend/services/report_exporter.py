@@ -26,7 +26,7 @@ VERDICT_COLORS = {
 }
 VERDICT_DISPLAY = {
     "已落实": "有",
-    "部分落实": "基本完整",
+    "部分落实": "基本达标",
     "未落实": "完全没有",
     "待验证": "程序提示",
 }
@@ -108,7 +108,7 @@ def _render_dimension_chart_png(dimensions: list[dict[str, Any]], out_path: Path
     # Legend
     legend_items = [
         ("已落实", "有", (16, 185, 129)),
-        ("部分落实", "基本完整", (245, 158, 11)),
+        ("部分落实", "基本达标", (245, 158, 11)),
         ("未落实", "完全没有", (239, 68, 68)),
         ("待验证", "程序提示", (148, 163, 184)),
     ]
@@ -140,7 +140,7 @@ def _render_dimension_chart_png(dimensions: list[dict[str, Any]], out_path: Path
                 draw.text((x + seg_w // 2 - 10, y + 15), str(cnt), fill=(255, 255, 255), font=f_small)
             x += seg_w
 
-        grade = d.get("completeness_grade") or "基本完整"
+        grade = d.get("completeness_grade") or "基本达标"
         draw.text((x + 14, y + 14), f"共{total}项 · {grade}", fill=(30, 58, 138), font=f_small)
 
     draw.rectangle([0, 0, width - 1, height - 1], outline=(226, 232, 240), width=2)
@@ -428,9 +428,9 @@ def export_report_docx(report_id: int, include_audit_trail: bool = True, mode: s
     ktbl = doc.add_table(rows=2, cols=6)
     ktbl.alignment = WD_TABLE_ALIGNMENT.CENTER
     _set_table_borders(ktbl)
-    k_headers = ["总体完整性档位", "已有条款（有）", "可细化（基本完整）", "暂未覆盖（完全没有）", "程序性参考提示", "上位衔接重点提示"]
+    k_headers = ["总体完整性档位", "已有条款（有）", "可细化（基本达标）", "暂未覆盖（完全没有）", "程序性参考提示", "上位衔接重点提示"]
     k_vals = [
-        f"{summary.get('overall_completeness_grade', '基本完整')}",
+        f"{summary.get('overall_completeness_grade', '基本达标')}",
         f"{vc.get('已落实', 0)} 项",
         f"{vc.get('部分落实', 0)} 项",
         f"{vc.get('未落实', 0)} 项",
@@ -470,7 +470,7 @@ def export_report_docx(report_id: int, include_audit_trail: bool = True, mode: s
     dim_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
     _set_table_borders(dim_tbl)
     _repeat_header_row(dim_tbl.rows[0])
-    d_headers = ["制度类别", "总计", "有", "基本完整", "完全没有", "程序提示", "类别完整性"]
+    d_headers = ["制度类别", "总计", "有", "基本达标", "完全没有", "程序提示", "类别完整性"]
     for j, h in enumerate(d_headers):
         cell = dim_tbl.rows[0].cells[j]
         _set_cell_shading(cell, "1E3A8A")
@@ -481,7 +481,7 @@ def export_report_docx(report_id: int, include_audit_trail: bool = True, mode: s
         _prevent_row_split(row)
         tot = d.get("total", 0)
         ok = d.get("已落实", 0)
-        grade = d.get("completeness_grade") or "基本完整"
+        grade = d.get("completeness_grade") or "基本达标"
         vals = [d.get("dim_name", ""), str(tot), str(ok), str(d.get("部分落实", 0)), str(d.get("未落实", 0)), str(d.get("待验证", 0)), grade]
         for j, val in enumerate(vals):
             cell = row.cells[j]
@@ -543,7 +543,7 @@ def export_report_docx(report_id: int, include_audit_trail: bool = True, mode: s
     _add_body(
         doc,
         f"说明：为便于快速抓住修订重点，本表仅聚焦列出暂未覆盖（完全没有）及核心衔接提示要点（共 {len(priority_gaps)} 项）；"
-        f"其余 {partial_cnt} 项原则覆盖可细化项（基本完整）与 {proc_cnt} 项程序性提示不在此展开"
+        f"其余 {partial_cnt} 项原则覆盖可细化项（基本达标）与 {proc_cnt} 项程序性提示不在此展开"
         + ("（如需逐条核对全部明细，可导出“完整底稿版”）。" if is_compact else "（详见第四部分全量底稿明细表）。"),
         space_after=5,
     )
@@ -711,7 +711,7 @@ def _render_dimension_svg(dimensions: list[dict[str, Any]]) -> str:
     max_tot = max((d.get("total", 0) for d in dimensions), default=1) or 1
     bar_x = 185
     bar_w = 455
-    colors = [("已落实", "有", "#10B981"), ("部分落实", "基本完整", "#F59E0B"), ("未落实", "完全没有", "#EF4444"), ("待验证", "程序提示", "#94A3B8")]
+    colors = [("已落实", "有", "#10B981"), ("部分落实", "基本达标", "#F59E0B"), ("未落实", "完全没有", "#EF4444"), ("待验证", "程序提示", "#94A3B8")]
 
     svg_parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="100%" style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;">',
@@ -738,7 +738,7 @@ def _render_dimension_svg(dimensions: list[dict[str, Any]]) -> str:
             if w >= 20:
                 svg_parts.append(f'<text x="{x + w / 2}" y="{y + 19}" text-anchor="middle" font-size="10" fill="#fff" font-weight="600">{cnt}</text>')
             x += w
-        grade = html.escape(d.get("completeness_grade") or "基本完整")
+        grade = html.escape(d.get("completeness_grade") or "基本达标")
         svg_parts.append(f'<text x="{x + 8}" y="{y + 19}" font-size="10.5" font-weight="700" fill="#1e3a8a">共{tot}项·{grade}</text>')
 
     svg_parts.append("</svg>")
@@ -777,7 +777,7 @@ def render_report_html(report_id: int, include_audit_trail: bool = True, mode: s
         f"<td style='color:#d97706;font-weight:600'>{d.get('部分落实', 0)}</td>"
         f"<td style='color:#dc2626;font-weight:600'>{d.get('未落实', 0)}</td>"
         f"<td style='color:#475569;font-weight:600'>{d.get('待验证', 0)}</td>"
-        f"<td style='color:#1e3a8a;font-weight:700'>{e(d.get('completeness_grade') or '基本完整')}</td></tr>"
+        f"<td style='color:#1e3a8a;font-weight:700'>{e(d.get('completeness_grade') or '基本达标')}</td></tr>"
         for d in summary.get("dimensions", [])
     )
 
@@ -808,7 +808,7 @@ def render_report_html(report_id: int, include_audit_trail: bool = True, mode: s
         )
     issues_html = (
         f"<p style='font-size:11px;color:#475569;'>说明：本表聚焦列出暂未覆盖（完全没有）及核心衔接提示要点（共 {len(priority_gaps)} 项）；"
-        f"其余 {partial_cnt} 项原则覆盖可细化项（基本完整）与 {proc_cnt} 项程序性提示不在此展开。</p>"
+        f"其余 {partial_cnt} 项原则覆盖可细化项（基本达标）与 {proc_cnt} 项程序性提示不在此展开。</p>"
         + (
             "<table><thead><tr><th style='width:25%'>编号与要点</th><th style='width:10%'>现状</th><th style='width:22%'>上位依据</th><th style='width:43%'>修订参考建议</th></tr></thead><tbody>"
             + "".join(issue_boxes)
@@ -992,9 +992,9 @@ def render_report_html(report_id: int, include_audit_trail: bool = True, mode: s
   <h2 id="sec2">二、总体覆盖概况与六大类别完整性</h2>
   <p>{e(narrative.get('overall_summary') or '')}</p>
   <div class="kpi-grid">
-    <div class="kpi-box"><div class="k">总体完整性档位</div><div class="v" style="color:#1e3a8a">{e(summary.get('overall_completeness_grade') or '基本完整')}</div></div>
+    <div class="kpi-box"><div class="k">总体完整性档位</div><div class="v" style="color:#1e3a8a">{e(summary.get('overall_completeness_grade') or '基本达标')}</div></div>
     <div class="kpi-box"><div class="k">已有条款（有）</div><div class="v" style="color:#059669">{vc.get('已落实', 0)} 项</div></div>
-    <div class="kpi-box"><div class="k">可细化（基本完整）</div><div class="v" style="color:#d97706">{vc.get('部分落实', 0)} 项</div></div>
+    <div class="kpi-box"><div class="k">可细化（基本达标）</div><div class="v" style="color:#d97706">{vc.get('部分落实', 0)} 项</div></div>
     <div class="kpi-box"><div class="k">暂未覆盖（完全没有）</div><div class="v" style="color:#dc2626">{vc.get('未落实', 0)} 项</div></div>
     <div class="kpi-box"><div class="k">程序性参考提示</div><div class="v" style="color:#475569">{vc.get('待验证', 0)} 项</div></div>
     <div class="kpi-box"><div class="k">上位衔接重点提示</div><div class="v" style="color:#b91c1c">{summary.get('high_risk_count', 0)} 项</div></div>
@@ -1003,7 +1003,7 @@ def render_report_html(report_id: int, include_audit_trail: bool = True, mode: s
   <div style="margin:10px 0;">{_render_dimension_svg(summary.get('dimensions', []))}</div>
 
   <table>
-    <thead><tr><th>制度类别</th><th>总计</th><th>有</th><th>基本完整</th><th>完全没有</th><th>程序提示</th><th>类别完整性</th></tr></thead>
+    <thead><tr><th>制度类别</th><th>总计</th><th>有</th><th>基本达标</th><th>完全没有</th><th>程序提示</th><th>类别完整性</th></tr></thead>
     <tbody>{dim_rows_html}</tbody>
   </table>
 

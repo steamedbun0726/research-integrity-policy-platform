@@ -139,7 +139,6 @@ export default function App() {
         { id: 'compile', label: '制度汇编', icon: BookOpen },
         { id: 'selfcheck', label: '自我检测', icon: Search },
         { id: 'audit', label: '参考建议与审核', icon: Scale },
-        { id: 'models', label: '大模型配置 (Key)', icon: Cpu },
       ],
     },
     {
@@ -157,6 +156,7 @@ export default function App() {
         { id: 'policy', label: '政策与好作业范例', icon: Landmark },
         { id: 'office', label: '办公小助手', icon: Briefcase },
         ...(currentUser.role === 'uni_specialist' ? [{ id: 'accounts', label: '本校账号管理', icon: Users }] : []),
+        { id: 'models', label: '大模型配置 (Key)', icon: Cpu },
       ],
     },
   ]

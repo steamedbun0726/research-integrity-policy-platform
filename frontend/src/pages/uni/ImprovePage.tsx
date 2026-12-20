@@ -33,7 +33,7 @@ export default function ImprovePage({ universityId, onToast }: { universityId: n
           yAxis: { type: 'value' },
           series: [
             { name: '有（已覆盖）', type: 'line', smooth: true, data: finishedRuns.map((r) => r.quick_stats?.ok_cnt || 0), itemStyle: { color: '#10b981' } },
-            { name: '待补充（完全没有+基本完整）', type: 'line', smooth: true, data: finishedRuns.map((r) => (r.quick_stats?.no_cnt || 0) + (r.quick_stats?.part_cnt || 0)), itemStyle: { color: '#ef4444' } },
+            { name: '待补充（完全没有+基本达标）', type: 'line', smooth: true, data: finishedRuns.map((r) => (r.quick_stats?.no_cnt || 0) + (r.quick_stats?.part_cnt || 0)), itemStyle: { color: '#ef4444' } },
           ],
         }
       : null
