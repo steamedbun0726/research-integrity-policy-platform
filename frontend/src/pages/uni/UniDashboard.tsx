@@ -66,7 +66,7 @@ export default function UniDashboard({ universityId, user, onNavigate, onToast }
         },
         series: [
           { name: '有', type: 'bar', stack: 's', data: summary.dimensions.map((d: any) => d['已落实']), itemStyle: { color: '#10b981' } },
-          { name: '基本有', type: 'bar', stack: 's', data: summary.dimensions.map((d: any) => d['部分落实']), itemStyle: { color: '#f59e0b' } },
+          { name: '基本完整', type: 'bar', stack: 's', data: summary.dimensions.map((d: any) => d['部分落实']), itemStyle: { color: '#f59e0b' } },
           { name: '完全没有', type: 'bar', stack: 's', data: summary.dimensions.map((d: any) => d['未落实']), itemStyle: { color: '#ef4444' } },
           { name: '程序提示', type: 'bar', stack: 's', data: summary.dimensions.map((d: any) => d['待验证']), itemStyle: { color: '#94a3b8' } },
         ],
@@ -114,7 +114,7 @@ export default function UniDashboard({ universityId, user, onNavigate, onToast }
         >
           <div className="text-xs text-slate-500 font-medium">最新制度覆盖完整性</div>
           <div className="text-2xl font-extrabold text-blue-700 mt-1">
-            {summary ? (summary.overall_completeness_grade || '基本有') : '未开展'}
+            {summary ? (summary.overall_completeness_grade || '基本完整') : '未开展'}
             {summary && (
               <span className="text-xs font-normal text-slate-500 ml-1">
                 (已有 {vc['已落实'] || 0}/{summary.total_checkpoints})
@@ -136,7 +136,7 @@ export default function UniDashboard({ universityId, user, onNavigate, onToast }
           </div>
           <div className="text-[11px] text-slate-500 mt-1.5">
             {summary
-              ? `完全没有 ${vc['未落实'] || 0} · 基本有 ${vc['部分落实'] || 0} · 程序提示 ${vc['待验证'] || 0}`
+              ? `完全没有 ${vc['未落实'] || 0} · 基本完整 ${vc['部分落实'] || 0} · 程序提示 ${vc['待验证'] || 0}`
               : `已建修订任务 ${data.fix_counts?.total || 0} 项`}
           </div>
         </div>

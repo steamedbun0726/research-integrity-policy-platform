@@ -11,14 +11,14 @@ VALID_VERDICTS = ("已落实", "部分落实", "未落实", "待验证")
 VALID_DIVERGENCE = ("无分歧", "结论分歧", "依据分歧", "结论与依据均分歧")
 VERDICT_DISPLAY_MAP = {
     "已落实": "有",
-    "部分落实": "基本有",
+    "部分落实": "基本完整",
     "未落实": "完全没有",
     "待验证": "程序提示",
 }
 
 
 def compute_completeness_grade(implemented: int, partial: int, missing: int) -> str:
-    """Compute category-level completeness grade: 全覆盖 / 有 / 基本有 / 完全没有 (strictly non-scoring)."""
+    """Compute category-level completeness grade: 全覆盖 / 有 / 基本完整 / 完全没有 (strictly non-scoring)."""
     substantive = implemented + partial + missing
     if substantive <= 0:
         return "有"
@@ -30,7 +30,7 @@ def compute_completeness_grade(implemented: int, partial: int, missing: int) -> 
         return "有"
     if (implemented / substantive) >= 0.75:
         return "有"
-    return "基本有"
+    return "基本完整"
 
 # In-memory registry of active asyncio tasks, pause flags, and global multi-university concurrency guard
 _ACTIVE_TASKS: dict[int, asyncio.Task] = {}
@@ -109,7 +109,7 @@ def _normalize_verdict(val: Any) -> str:
         return s
     if s in ("完全没有", "没有", "无"):
         return "未落实"
-    if s in ("基本有",):
+    if s in ("基本完整", "基本有"):
         return "部分落实"
     if s in ("程序提示",):
         return "待验证"
@@ -117,7 +117,7 @@ def _normalize_verdict(val: Any) -> str:
         return "已落实"
     if "未落实" in s or "不落实" in s or "缺失" in s or "没有" in s:
         return "未落实"
-    if "部分" in s or "基本有" in s:
+    if "部分" in s or "基本完整" in s or "基本有" in s:
         return "部分落实"
     if "待验证" in s or "运行" in s or "核验" in s or "不适用" in s or "程序" in s:
         return "待验证"
@@ -231,7 +231,7 @@ def _build_eval_messages(
         "核查原则：\n"
         "1. 严格去评分化、去考核化，不打分、不排名、不做评判性定性，坚持“是否有？有就算”的务实宽松口径，仅做四态归类：\n"
         "   - 「已落实」（对应“有”）：本校任一现行有效制度文件中已有对应规定或明确覆盖该要点（有就算，不苛求逐字照搬上位法，允许要点分散在不同文件中）。\n"
-        "   - 「部分落实」（对应“基本有”）：制度中有原则性提及或部分覆盖，但关键要素/边界/程序在后续修订时建议进一步补全。\n"
+        "   - 「部分落实」（对应“基本完整”）：制度中有原则性提及或部分覆盖，但关键要素/边界/程序在后续修订时建议进一步补全。\n"
         "   - 「未落实」（对应“完全没有”）：送检制度文件中未覆盖该要点，或与上位政策存在明显不一致，建议修订前纳入补充。\n"
         "   - 「待验证」（对应“程序提示”）：属于纯程序性/发文签批/官网专栏/年报公开/备案回执/案卷抽查或配套附件核验事项，仅作修订前材料提示，不计入实体制度缺失。\n"
         "2. A4专项规则：核查施行日期与废止衔接时，按文件性质与效力证据判断；无实际旧规替代和过渡问题时，不强行要求补写废止或过渡条款；配套细则未随附仅作材料范围提示，不得视同主体文件无施行依据。\n"
@@ -278,7 +278,7 @@ def resolve_majority_consensus(evals: list[dict[str, Any]]) -> dict[str, Any]:
         counts[v] = counts.get(v, 0) + 1
     distinct = set(counts.keys())
 
-    # 1. Unanimous (e.g. 3/3 all say 基本有) -> NEVER flag as divergence!
+    # 1. Unanimous (e.g. 3/3 all say 基本完整) -> NEVER flag as divergence!
     if len(distinct) == 1:
         v = verdicts[0]
         return {
@@ -550,7 +550,7 @@ def compute_run_summary(run_id: int) -> dict[str, Any]:
         "verdict_counts": counts,
         "verdict_display_counts": {
             "有": counts["已落实"],
-            "基本有": counts["部分落实"],
+            "基本完整": counts["部分落实"],
             "完全没有": counts["未落实"],
             "程序提示": counts["待验证"],
         },
@@ -647,20 +647,20 @@ async def generate_report_for_run(
             "你是服务高校科研诚信与学风建设制度修订的资深政策咨询顾问。\n"
             "原则要求：\n"
             "1. 严格坚持“不打分、不排名、非评价、重建议”定位：全篇采用温和、建设性的【修订前查漏补缺参考建议】口吻，严禁输出任何分数、考核定性或高校排名。\n"
-            "2. 按类别完整性（全覆盖 / 有 / 基本有 / 完全没有）呈现覆盖现状，体现“有就算，没写到的点出来供参考，写得好的亮点给予肯定”。\n"
+            "2. 按类别完整性（全覆盖 / 有 / 基本完整 / 完全没有）呈现覆盖现状，体现“有就算，没写到的点出来供参考，写得好的亮点给予肯定”。\n"
             "3. 重点针对“科研诚信 vs 学术不端的交集与灰色不管地带”（如论文署名纠纷、原始数据管理、跨单位合作追责、AI使用规范等）以及“一般失信 vs 严重失信分层处理”提出务实可落地的制度补漏建议。\n"
             "4. 所有引用的统计数字必须严格与输入的【程序锁定统计数据】完全一致，严禁自行编造数字或虚构未提供的制度条款。\n"
             "5. 严格返回单个合法 JSON 对象。"
         )
         dim_grade_lines = "\n".join(
-            f"- {d['dim_name']}：类别完整性【{d['completeness_grade']}】（有 {d['已落实']} 项 / 基本有 {d['部分落实']} 项 / 完全没有 {d['未落实']} 项 / 程序提示 {d['待验证']} 项）"
+            f"- {d['dim_name']}：类别完整性【{d['completeness_grade']}】（有 {d['已落实']} 项 / 基本完整 {d['部分落实']} 项 / 完全没有 {d['未落实']} 项 / 程序提示 {d['待验证']} 项）"
             for d in summary["dimensions"]
         )
         user_prompt = (
             f"请为【{uni_name}】撰写《高校科研诚信与学风建设制度查漏补缺参考建议》的核心建议章节。\n\n"
             f"【程序锁定统计数据（严禁更改）】\n"
             f"- 参考要点版本：{summary['version']['version_code']}，本次共对照 {summary['total_checkpoints']} 项要点\n"
-            f"- 总体完整性档位：【{summary['overall_completeness_grade']}】（有 {vc['已落实']} 项、基本有 {vc['部分落实']} 项、"
+            f"- 总体完整性档位：【{summary['overall_completeness_grade']}】（有 {vc['已落实']} 项、基本完整 {vc['部分落实']} 项、"
             f"完全没有 {vc['未落实']} 项、程序提示 {vc['待验证']} 项）\n"
             f"- 按六大类别完整性分布：\n{dim_grade_lines}\n"
             f"- 对照制度文件：{'、'.join('《' + d['title'] + '》' for d in summary['documents'])}\n\n"
@@ -679,7 +679,7 @@ async def generate_report_for_run(
             '  "severity_tier_advice": "专门分析本校制度对【一般失信（如轻微不端、批评教育、谈话提醒）与严重失信（如入库报送、年限限制、联合惩戒）】的分层界定是否清晰，并给出分层修订建议（160-280字）。",\n'
             '  "remediation_roadmap": [\n'
             '    {"phase": "修订优先补充（核心必备缺口）", "focus": "聚焦核心必备未覆盖要点与上位政策衔接", "actions": ["具体修改建议1", "具体修改建议2"]},\n'
-            '    {"phase": "条款细化完善（基本有项补全）", "focus": "聚焦原则提及但可细化边界/时限的条款", "actions": ["具体修改建议1", "具体修改建议2"]},\n'
+            '    {"phase": "条款细化完善（基本完整项补全）", "focus": "聚焦原则提及但可细化边界/时限的条款", "actions": ["具体修改建议1", "具体修改建议2"]},\n'
             '    {"phase": "程序材料参考（非强制提示）", "focus": "修订发布时供参考的发文效力、配套细则与公开留痕提示", "actions": ["参考提示1", "参考提示2"]}\n'
             "  ],\n"
             '  "audit_note": "结合多模型交叉核对与分歧留痕情况给出的人工复核参考说明（80-150字）。"\n'
@@ -763,8 +763,8 @@ def _build_deterministic_narrative(
     overall = (
         f"本参考建议依据《{summary['version']['title']}》，对{uni_name}提交的 {len(summary['documents'])} 份现行制度文件"
         f"开展了跨文件联合对照（共 {summary['total_checkpoints']} 项要点）。"
-        f"按类别完整性汇总，总体覆盖档位为【{summary.get('overall_completeness_grade', '基本有')}】："
-        f"已有明确条款（有）{vc['已落实']} 项，原则覆盖可细化（基本有）{vc['部分落实']} 项，"
+        f"按类别完整性汇总，总体覆盖档位为【{summary.get('overall_completeness_grade', '基本完整')}】："
+        f"已有明确条款（有）{vc['已落实']} 项，原则覆盖可细化（基本完整）{vc['部分落实']} 项，"
         f"暂未覆盖建议补齐（完全没有）{vc['未落实']} 项，程序性参考提示 {vc['待验证']} 项。"
         f"本报告不打分、不排名、不做考核性评价，旨在为学校修订制度前提供查漏补缺清单、边界衔接建议与兄弟高校优秀条款范例参考。"
     )
@@ -776,7 +776,7 @@ def _build_deterministic_narrative(
         items = passed_by_dim.get(d["dim_name"], [])
         sample = "、".join(items[:5]) if items else "暂无已覆盖项"
         achievements.append(
-            f"{d['dim_name']}【{d.get('completeness_grade', '基本有')}】：共 {d['total']} 项，已有 {d['已落实']} 项、基本有 {d['部分落实']} 项，涵盖{sample}等。"
+            f"{d['dim_name']}【{d.get('completeness_grade', '基本完整')}】：共 {d['total']} 项，已有 {d['已落实']} 项、基本完整 {d['部分落实']} 项，涵盖{sample}等。"
         )
 
     hr_text = (
@@ -791,8 +791,8 @@ def _build_deterministic_narrative(
     bmap = summary.get("by_boundary_domain") or {}
     gz = bmap.get("交集与灰色地带", {})
     boundary_advice = (
-        f"在【科研诚信与学术不端交集及灰色地带】共对照 {gz.get('total', 0)} 项要点（完整性：{gz.get('completeness_grade', '基本有')}，"
-        f"已有 {gz.get('已落实', 0)} 项、基本有 {gz.get('部分落实', 0)} 项、未覆盖 {gz.get('未落实', 0)} 项）。"
+        f"在【科研诚信与学术不端交集及灰色地带】共对照 {gz.get('total', 0)} 项要点（完整性：{gz.get('completeness_grade', '基本完整')}，"
+        f"已有 {gz.get('已落实', 0)} 项、基本完整 {gz.get('部分落实', 0)} 项、未覆盖 {gz.get('未落实', 0)} 项）。"
         "建议在制度修订时重点明确：学术不端（40号令/3号文）与科研失信（221号文）在受理、调查与申诉期限上的分别适用规则，"
         "并对论文署名纠纷、原始数据留存与移交、跨单位合作人员追责、生成式人工智能（AI）辅助科研边界等容易出现“两不管”的灰色地带增设兜底衔接条款。"
     )
@@ -820,7 +820,7 @@ def _build_deterministic_narrative(
                 or ["核对全部核心必备条款表述并与上位新规保持一致"],
             },
             {
-                "phase": "条款细化完善（基本有项补全）",
+                "phase": "条款细化完善（基本完整项补全）",
                 "focus": "对原则提及的条款进一步明确责任主体、时限与配套衔接",
                 "actions": [
                     f"细化完善 {x['checkpoint_code']} {x['checkpoint_name']}"
