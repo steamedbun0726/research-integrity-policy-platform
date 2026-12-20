@@ -209,27 +209,36 @@ def _add_heading_bar(doc: docx.Document, text: str) -> None:
     pBdr = parse_xml(f'<w:pBdr {nsdecls("w")}><w:bottom w:val="single" w:sz="12" w:space="4" w:color="1E40AF"/></w:pBdr>')
     pPr.append(pBdr)
     r = p.add_run(text)
-    _style_run(r, size_pt=14, bold=True, color=RGBColor(0x1E, 0x3A, 0x8A))
+    _style_run(r, size_pt=15, bold=True, color=RGBColor(0x1E, 0x3A, 0x8A))
 
 
 def _add_subheading(doc: docx.Document, text: str) -> None:
     p = doc.add_paragraph()
-    p.paragraph_format.space_before = Pt(10)
-    p.paragraph_format.space_after = Pt(4)
+    p.paragraph_format.space_before = Pt(11)
+    p.paragraph_format.space_after = Pt(5)
     p.paragraph_format.keep_with_next = True
     r = p.add_run(text)
-    _style_run(r, size_pt=11.5, bold=True, color=RGBColor(0x0F, 0x17, 0x2A))
+    _style_run(r, size_pt=12.5, bold=True, color=RGBColor(0x0F, 0x17, 0x2A))
 
 
-def _add_body(doc: docx.Document, text: str, space_after: float = 5, bold_prefix: str = "") -> None:
+def _add_body(
+    doc: docx.Document,
+    text: str,
+    space_after: float = 6,
+    bold_prefix: str = "",
+    indent: bool = True,
+) -> None:
     p = doc.add_paragraph()
     p.paragraph_format.space_after = Pt(space_after)
-    p.paragraph_format.line_spacing = 1.4
+    p.paragraph_format.line_spacing = 1.5
+    if indent:
+        pPr = p._p.get_or_add_pPr()
+        pPr.append(parse_xml(f'<w:ind {nsdecls("w")} w:firstLineChars="200"/>'))
     if bold_prefix:
         rb = p.add_run(bold_prefix)
-        _style_run(rb, size_pt=10, bold=True, color=RGBColor(0x1E, 0x29, 0x3B))
+        _style_run(rb, size_pt=12, bold=True, color=RGBColor(0x1E, 0x29, 0x3B))
     r = p.add_run(text)
-    _style_run(r, size_pt=10, color=RGBColor(0x33, 0x41, 0x55))
+    _style_run(r, size_pt=12, color=RGBColor(0x1E, 0x29, 0x3B))
 
 
 def _add_page_number_footer(section) -> None:
@@ -294,52 +303,22 @@ def export_report_docx(report_id: int, include_audit_trail: bool = True, mode: s
 
     # ================= COVER PAGE =================
     sp = doc.add_paragraph()
-    sp.paragraph_format.space_before = Pt(36)
-    badge = sp.add_run("高校科研诚信与学风建设工作助手系统 · 制度修订前查漏补缺参考建议")
-    _style_run(badge, size_pt=11, bold=True, color=RGBColor(0x1D, 0x4E, 0xD8))
+    sp.paragraph_format.space_before = Pt(44)
+    badge = sp.add_run("高校科研诚信与学风建设工作助手系统")
+    _style_run(badge, size_pt=12, bold=True, color=RGBColor(0x1D, 0x4E, 0xD8))
 
     tp = doc.add_paragraph()
-    tp.paragraph_format.space_before = Pt(18)
-    tp.paragraph_format.space_after = Pt(10)
+    tp.paragraph_format.space_before = Pt(20)
+    tp.paragraph_format.space_after = Pt(28)
     tr = tp.add_run(f"{uni_name}\n科研诚信与学风建设制度查漏补缺参考建议")
-    _style_run(tr, size_pt=22, bold=True, color=RGBColor(0x0F, 0x17, 0x2A))
+    _style_run(tr, size_pt=24, bold=True, color=RGBColor(0x0F, 0x17, 0x2A))
 
-    subp = doc.add_paragraph()
-    subp.paragraph_format.space_after = Pt(24)
-    subr = subp.add_run(
-        f"对照《检测指标表（{ver_code}）》 · 按类别完整性（全覆盖 / 有 / 基本有 / 完全没有）呈现 · 附兄弟高校参考范例"
-    )
-    _style_run(subr, size_pt=11, color=RGBColor(0x47, 0x55, 0x69))
-
-    # Principle Banner
-    banner_tbl = doc.add_table(rows=1, cols=1)
-    banner_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
-    bc = banner_tbl.cell(0, 0)
-    _set_cell_shading(bc, "EFF6FF")
-    _set_cell_margins(bc, top=140, bottom=140, left=180, right=180)
-    _set_table_borders(banner_tbl, color="93C5FD")
-    bp = bc.paragraphs[0]
-    br = bp.add_run(
-        "声明（建议性定位）：本材料严格遵循“不打分、不排名、非考核评价”原则，采用“有就算”务实口径与"
-        "“全覆盖 / 有 / 基本有 / 完全没有”类别完整性分级，旨在帮助高校在制度修订前查漏补缺、厘清边界灰色地带并借鉴优秀高校条款范例。"
-    )
-    _style_run(br, size_pt=9.5, bold=True, color=RGBColor(0x1E, 0x3A, 0x8A))
-
-    doc.add_paragraph().paragraph_format.space_after = Pt(12)
-
-    # Metadata Table
-    models_info = summary.get("models", {})
-    eval_names = "、".join(m["name"] for m in models_info.get("evaluators", [])) or "未指定"
-    arb_name = (models_info.get("arbiter") or {}).get("name") or "规则汇总"
-    rep_name = rep.get("reporter_model_name") or "系统结构化引擎"
+    # Metadata Table (clean business metadata only, no model/technical details)
     meta_rows = [
         ("受检高校", uni_name),
-        ("检测指标体系", f"{summary.get('version', {}).get('title', ver_code)}（本次核验 {summary.get('total_checkpoints', 0)} 项检查点）"),
+        ("参考要点体系", f"{summary.get('version', {}).get('title', ver_code)}（本次对照 {summary.get('total_checkpoints', 0)} 项要点）"),
         ("适用事项口径", summary.get("matter_type", "两者均涉及")),
         ("报告版本与状态", f"第 {rep['report_version']} 版 · {rep['status']}"),
-        ("初检模型组", eval_names),
-        ("仲裁模型 / 报告模型", f"仲裁：{arb_name} ｜ 报告生成：{rep_name}"),
-        ("多模型一致率", f"{summary.get('consistency_rate', 100)}%（总分歧 {summary.get('divergence_total', 0)} 项，问题项分歧 {summary.get('issue_divergence_count', 0)} 项）"),
         ("审核定稿信息", f"{rep['approved_by'] or '待审核定稿'} {('(' + rep['approved_at'] + ')') if rep.get('approved_at') else ''}"),
         ("报告生成日期", datetime.now().strftime("%Y-%m-%d %H:%M")),
     ]
@@ -353,44 +332,82 @@ def export_report_docx(report_id: int, include_audit_trail: bool = True, mode: s
         c0.width = Cm(4.6)
         c1.width = Cm(12.4)
         _set_cell_shading(c0, "F8FAFC")
-        _set_cell_margins(c0, top=90, bottom=90, left=120, right=120)
-        _set_cell_margins(c1, top=90, bottom=90, left=120, right=120)
-        _style_run(c0.paragraphs[0].add_run(k), size_pt=10, bold=True, color=RGBColor(0x33, 0x41, 0x55))
-        _style_run(c1.paragraphs[0].add_run(str(v)), size_pt=10, color=RGBColor(0x0F, 0x17, 0x2A))
+        _set_cell_margins(c0, top=110, bottom=110, left=130, right=130)
+        _set_cell_margins(c1, top=110, bottom=110, left=130, right=130)
+        _style_run(c0.paragraphs[0].add_run(k), size_pt=11, bold=True, color=RGBColor(0x33, 0x41, 0x55))
+        _style_run(c1.paragraphs[0].add_run(str(v)), size_pt=11, color=RGBColor(0x0F, 0x17, 0x2A))
+
+    # ================= TABLE OF CONTENTS PAGE =================
+    doc.add_page_break()
+    toc_title = doc.add_paragraph()
+    toc_title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    toc_title.paragraph_format.space_before = Pt(12)
+    toc_title.paragraph_format.space_after = Pt(18)
+    _style_run(toc_title.add_run("目  录"), size_pt=18, bold=True, color=RGBColor(0x1E, 0x3A, 0x8A))
+
+    toc_entries = [
+        (1, "一、核查概况与送检制度清单"),
+        (2, "（一）送检制度文件清单（效力基准）"),
+        (1, "二、总体覆盖概况与六大类别完整性"),
+        (2, "（一）各类别已覆盖亮点"),
+        (2, "（二）科研诚信与学术不端交集及“灰色不管地带”补漏建议"),
+        (2, "（三）一般失信与严重失信分层分类处理建议"),
+        (2, "（四）兄弟高校优秀条款参考范例（修订借鉴）"),
+        (1, "三、核心缺口查漏补缺建议与修订路线"),
+        (2, "（一）分阶段修订推进建议"),
+        (2, "（二）优先补齐的核心缺口清单"),
+    ]
+    if not is_compact:
+        toc_entries.append((1, f"四、逐检查点全量溯源底稿表（共 {len(arbs)} 项）"))
+    if include_audit_trail:
+        div_cnt = sum(1 for a in arbs if (not a.get("is_consistent")) or a.get("human_review_status") == "已修改")
+        if div_cnt > 0 or not is_compact:
+            toc_entries.append((1, f"附表：分歧与人工复核留痕（共 {div_cnt} 项）"))
+
+    for lvl, title_txt in toc_entries:
+        tp_i = doc.add_paragraph()
+        tp_i.paragraph_format.space_before = Pt(6 if lvl == 1 else 2)
+        tp_i.paragraph_format.space_after = Pt(4 if lvl == 1 else 2)
+        if lvl == 2:
+            tp_i.paragraph_format.left_indent = Cm(0.8)
+        _style_run(
+            tp_i.add_run(title_txt),
+            size_pt=12.5 if lvl == 1 else 11,
+            bold=(lvl == 1),
+            color=RGBColor(0x1E, 0x3A, 0x8A) if lvl == 1 else RGBColor(0x33, 0x41, 0x55),
+        )
 
     doc.add_page_break()
 
     # ================= SECTION 1: OVERVIEW & A0 =================
-    _add_heading_bar(doc, "一、检测概况与前置制度清单（A0）")
+    _add_heading_bar(doc, "一、核查概况与送检制度清单")
     _add_body(
         doc,
-        f"依据《{summary.get('version', {}).get('title', ver_code)}》检查点规则，围绕 A 制度依据、B 组织机构、C 制度体系完整性、"
-        f"D 全流程管理、E 调查处理与惩戒、F 学风规范与教育预防六个维度，对{uni_name}送检制度开展逐检查点合规核验。"
-        f"本次采用三阶段智能检测与审核机制：由 {eval_names} 同规则独立初检，经 {arb_name} 仲裁汇总并留存分歧决策依据，"
-        f"再由 {rep_name} 综合撰写分析报告。",
+        f"参照《{summary.get('version', {}).get('title', ver_code)}》要点要求，围绕 A 依据与总体要求、B 组织机构与职责、"
+        f"C 制度体系完整性、D 科研诚信全流程管理、E 失信行为调查处理与惩戒、F 学风规范与教育预防六大类别，"
+        f"对{uni_name}现行有效制度文件开展跨文件全面对照，形成本修订前查漏补缺参考建议。",
     )
 
-    _add_subheading(doc, "（一）送检制度文件清单（A0 效力基准）")
+    _add_subheading(doc, "（一）送检制度文件清单（效力基准）")
     docs_list = summary.get("documents", [])
-    dtbl = doc.add_table(rows=len(docs_list) + 1, cols=6)
+    dtbl = doc.add_table(rows=len(docs_list) + 1, cols=5)
     dtbl.alignment = WD_TABLE_ALIGNMENT.CENTER
     _set_table_borders(dtbl)
-    headers = ["序", "制度文件名称", "文号", "施行/成文日期", "效力状态", "条款/字数"]
-    widths = [Cm(1.0), Cm(6.5), Cm(3.0), Cm(2.3), Cm(2.0), Cm(2.2)]
+    headers = ["序", "制度文件名称", "施行/成文日期", "效力状态", "条款/字数"]
+    widths = [Cm(1.0), Cm(9.2), Cm(2.4), Cm(2.1), Cm(2.3)]
     _repeat_header_row(dtbl.rows[0])
     for j, h in enumerate(headers):
         cell = dtbl.rows[0].cells[j]
         cell.width = widths[j]
         _set_cell_shading(cell, "1E3A8A")
         _set_cell_margins(cell)
-        _style_run(cell.paragraphs[0].add_run(h), size_pt=9.5, bold=True, color=RGBColor(0xFF, 0xFF, 0xFF))
+        _style_run(cell.paragraphs[0].add_run(h), size_pt=10, bold=True, color=RGBColor(0xFF, 0xFF, 0xFF))
     for i, d in enumerate(docs_list, 1):
         row = dtbl.rows[i]
         _prevent_row_split(row)
         vals = [
             str(i),
             d.get("title", ""),
-            d.get("doc_no") or "未标注",
             d.get("issue_date") or "未标注",
             d.get("effective_status", "现行有效"),
             f"{d.get('clause_count', 0)}条 / {d.get('char_count', 0)}字",
@@ -398,10 +415,10 @@ def export_report_docx(report_id: int, include_audit_trail: bool = True, mode: s
         for j, val in enumerate(vals):
             cell = row.cells[j]
             cell.width = widths[j]
-            _set_cell_margins(cell, top=60, bottom=60, left=80, right=80)
+            _set_cell_margins(cell, top=65, bottom=65, left=80, right=80)
             if i % 2 == 0:
                 _set_cell_shading(cell, "F8FAFC")
-            _style_run(cell.paragraphs[0].add_run(val), size_pt=9)
+            _style_run(cell.paragraphs[0].add_run(val), size_pt=9.5)
 
     # ================= SECTION 2: OVERALL & DIMENSIONS =================
     _add_heading_bar(doc, "二、总体覆盖概况与六大类别完整性")
@@ -748,7 +765,7 @@ def render_report_html(report_id: int, include_audit_trail: bool = True, mode: s
     rep_name = rep.get("reporter_model_name") or "系统结构化引擎"
 
     docs_rows_html = "".join(
-        f"<tr><td>{i}</td><td>{e(d.get('title', ''))}</td><td>{e(d.get('doc_no') or '未标注')}</td>"
+        f"<tr><td>{i}</td><td>{e(d.get('title', ''))}</td>"
         f"<td>{e(d.get('issue_date') or '未标注')}</td><td>{e(d.get('effective_status', ''))}</td>"
         f"<td>{d.get('clause_count', 0)}条 / {d.get('char_count', 0)}字</td></tr>"
         for i, d in enumerate(summary.get("documents", []), 1)
@@ -876,15 +893,23 @@ def render_report_html(report_id: int, include_audit_trail: bool = True, mode: s
 <title>{e(rep['title'])}</title>
 <style>
   @page {{ size: A4; margin: 18mm 16mm 18mm 16mm; }}
-  body {{ font-family: "Microsoft YaHei", "PingFang SC", "SimSun", sans-serif; color: #1e293b; font-size: 12px; line-height: 1.65; margin: 0; }}
+  body {{ font-family: "Microsoft YaHei", "PingFang SC", "SimSun", sans-serif; color: #1e293b; font-size: 14.5px; line-height: 1.8; margin: 0; }}
+  p {{ text-indent: 2em; margin: 8px 0; }}
+  p.no-indent {{ text-indent: 0; }}
   .cover {{ min-height: 245mm; display: flex; flex-direction: column; justify-content: space-between; page-break-after: always; }}
-  .cover-badge {{ color: #1d4ed8; font-weight: 700; font-size: 13px; letter-spacing: 1px; margin-top: 24px; }}
-  .cover-title {{ font-size: 28px; font-weight: 800; color: #0f172a; line-height: 1.35; margin: 16px 0 10px; }}
-  .cover-sub {{ font-size: 13.5px; color: #475569; margin-bottom: 20px; }}
-  .principle {{ background: #eff6ff; border: 1px solid #93c5fd; border-left: 4px solid #1d4ed8; border-radius: 6px; padding: 12px 14px; color: #1e3a8a; font-weight: 600; font-size: 12px; margin-bottom: 24px; }}
-  h2 {{ font-size: 16px; color: #1e3a8a; border-bottom: 2px solid #1e40af; padding-bottom: 5px; margin: 20px 0 10px; page-break-after: avoid; }}
-  h3 {{ font-size: 13.5px; color: #0f172a; margin: 14px 0 8px; page-break-after: avoid; }}
-  table {{ width: 100%; border-collapse: collapse; margin: 10px 0 14px; font-size: 11px; }}
+  .cover-badge {{ color: #1d4ed8; font-weight: 700; font-size: 14px; letter-spacing: 1px; margin-top: 32px; }}
+  .cover-title {{ font-size: 30px; font-weight: 800; color: #0f172a; line-height: 1.38; margin: 20px 0 32px; }}
+  .toc-page {{ page-break-after: always; padding-top: 10px; }}
+  .toc-title {{ text-align: center; font-size: 22px; font-weight: 800; color: #1e3a8a; letter-spacing: 6px; margin: 10px 0 24px; }}
+  .toc-list {{ list-style: none; padding: 0; margin: 0; }}
+  .toc-l1 {{ font-size: 15.5px; font-weight: 700; color: #1e3a8a; margin: 12px 0 6px; }}
+  .toc-l2 {{ font-size: 14px; color: #334155; margin: 4px 0 4px 24px; }}
+  .toc-list a {{ color: inherit; text-decoration: none; }}
+  h2 {{ font-size: 18px; color: #1e3a8a; border-bottom: 2px solid #1e40af; padding-bottom: 5px; margin: 22px 0 12px; page-break-after: avoid; }}
+  h3 {{ font-size: 15px; color: #0f172a; margin: 16px 0 8px; page-break-after: avoid; }}
+  table {{ width: 100%; border-collapse: collapse; margin: 10px 0 16px; font-size: 12px; line-height: 1.6; }}
+  ul {{ margin: 6px 0 12px 20px; padding: 0; }}
+  li {{ margin-bottom: 5px; }}
   thead {{ display: table-header-group; }}
   tr {{ break-inside: avoid; page-break-inside: avoid; }}
   th {{ background: #1e3a8a; color: #fff; text-align: left; padding: 7px 8px; font-weight: 600; border: 1px solid #1e3a8a; }}
@@ -922,38 +947,49 @@ def render_report_html(report_id: int, include_audit_trail: bool = True, mode: s
 <body>
   <div class="cover">
     <div>
-      <div class="cover-badge">高校科研诚信与学风建设工作助手系统 · 制度修订前查漏补缺参考建议</div>
+      <div class="cover-badge">高校科研诚信与学风建设工作助手系统</div>
       <div class="cover-title">{e(uni_name)}<br/>科研诚信与学风建设制度查漏补缺参考建议</div>
-      <div class="cover-sub">对照《检测指标表（{e(ver_code)}）》 · 按类别完整性（全覆盖 / 有 / 基本有 / 完全没有）呈现 · 附兄弟高校参考范例</div>
-      <div class="principle">声明（建议性定位）：本材料严格遵循“不打分、不排名、非考核评价”原则，采用“有就算”务实口径与“全覆盖 / 有 / 基本有 / 完全没有”类别完整性分级，旨在帮助高校在制度修订前查漏补缺、厘清边界灰色地带并借鉴优秀高校条款范例。</div>
-      <table class="meta-tbl">
+      <table class="meta-tbl" style="font-size:13.5px;">
         <tbody>
           <tr><td>受检高校</td><td>{e(uni_name)}</td></tr>
-          <tr><td>检测指标体系</td><td>{e(summary.get('version', {}).get('title', ver_code))}（本次核验 {summary.get('total_checkpoints', 0)} 项检查点）</td></tr>
+          <tr><td>参考要点体系</td><td>{e(summary.get('version', {}).get('title', ver_code))}（本次对照 {summary.get('total_checkpoints', 0)} 项要点）</td></tr>
           <tr><td>适用事项口径</td><td>{e(summary.get('matter_type', '两者均涉及'))}</td></tr>
           <tr><td>报告版本与状态</td><td>第 {rep['report_version']} 版 · {e(rep['status'])}</td></tr>
-          <tr><td>初检模型组</td><td>{e(eval_names)}</td></tr>
-          <tr><td>仲裁 / 报告模型</td><td>仲裁：{e(arb_name)} ｜ 报告生成：{e(rep_name)}</td></tr>
-          <tr><td>多模型一致率</td><td>{summary.get('consistency_rate', 100)}%（总分歧 {summary.get('divergence_total', 0)} 项，问题项分歧 {summary.get('issue_divergence_count', 0)} 项）</td></tr>
           <tr><td>审核定稿信息</td><td>{e(rep.get('approved_by') or '待审核定稿')} {e(rep.get('approved_at') or '')}</td></tr>
           <tr><td>生成时间</td><td>{datetime.now().strftime('%Y-%m-%d %H:%M')}</td></tr>
         </tbody>
       </table>
     </div>
-    <div style="text-align:center;color:#64748b;font-size:11px;border-top:1px solid #e2e8f0;padding-top:10px;">
-      高校科研诚信与学风建设制度管理平台自动生成 · 仅限本校制度建设与内部核查使用
+    <div style="text-align:center;color:#64748b;font-size:11.5px;border-top:1px solid #e2e8f0;padding-top:10px;">
+      高校科研诚信与学风建设制度管理平台自动生成 · 仅供本校制度修订参考使用
     </div>
   </div>
 
-  <h2>一、检测概况与前置制度清单（A0）</h2>
-  <p>依据《{e(summary.get('version', {}).get('title', ver_code))}》检查点规则，对{e(uni_name)}送检制度开展多模型同规则并行核验与仲裁定论。</p>
-  <h3>（一）送检制度文件清单（A0 效力基准）</h3>
+  <div class="toc-page">
+    <div class="toc-title">目 录</div>
+    <ul class="toc-list">
+      <li class="toc-l1"><a href="#sec1">一、核查概况与送检制度清单</a></li>
+      <li class="toc-l2"><a href="#sec1-1">（一）送检制度文件清单（效力基准）</a></li>
+      <li class="toc-l1"><a href="#sec2">二、总体覆盖概况与六大类别完整性</a></li>
+      <li class="toc-l2"><a href="#sec2-1">（一）各类别已覆盖亮点</a></li>
+      <li class="toc-l2"><a href="#sec2-2">（二）科研诚信与学术不端交集及灰色地带补漏建议</a></li>
+      <li class="toc-l2"><a href="#sec2-3">（三）一般失信与严重失信分层分类处理建议</a></li>
+      <li class="toc-l1"><a href="#sec3">三、修订前查漏补缺建议与推进路线</a></li>
+      <li class="toc-l2"><a href="#sec3-1">（一）分阶段修订推进建议</a></li>
+      <li class="toc-l2"><a href="#sec3-2">（二）优先补齐的核心缺口清单</a></li>
+      {"" if is_compact else f'<li class="toc-l1"><a href="#sec4">四、逐检查点全量溯源底稿表（共 {len(arbs)} 项）</a></li>'}
+    </ul>
+  </div>
+
+  <h2 id="sec1">一、核查概况与送检制度清单</h2>
+  <p>参照《{e(summary.get('version', {}).get('title', ver_code))}》要点要求，围绕六大制度类别对{e(uni_name)}现行有效制度文件开展跨文件全面对照，形成本修订前查漏补缺参考建议。</p>
+  <h3 id="sec1-1">（一）送检制度文件清单（效力基准）</h3>
   <table>
-    <thead><tr><th style="width:6%">序</th><th style="width:38%">制度文件名称</th><th style="width:18%">文号</th><th style="width:13%">日期</th><th style="width:11%">效力状态</th><th style="width:14%">条款/字数</th></tr></thead>
+    <thead><tr><th style="width:7%">序</th><th style="width:52%">制度文件名称</th><th style="width:14%">日期</th><th style="width:12%">效力状态</th><th style="width:15%">条款/字数</th></tr></thead>
     <tbody>{docs_rows_html}</tbody>
   </table>
 
-  <h2>二、总体覆盖概况与六大类别完整性</h2>
+  <h2 id="sec2">二、总体覆盖概况与六大类别完整性</h2>
   <p>{e(narrative.get('overall_summary') or '')}</p>
   <div class="kpi-grid">
     <div class="kpi-box"><div class="k">总体完整性档位</div><div class="v" style="color:#1e3a8a">{e(summary.get('overall_completeness_grade') or '基本有')}</div></div>
@@ -971,22 +1007,22 @@ def render_report_html(report_id: int, include_audit_trail: bool = True, mode: s
     <tbody>{dim_rows_html}</tbody>
   </table>
 
-  <h3>（一）各类别已覆盖亮点</h3>
+  <h3 id="sec2-1">（一）各类别已覆盖亮点</h3>
   <ul>{ach_html}</ul>
 
-  {f"<h3>（二）科研诚信与学术不端交集及灰色地带补漏建议</h3><p>{e(narrative.get('boundary_and_grey_zone_advice') or '')}</p>" if narrative.get('boundary_and_grey_zone_advice') else ""}
-  {f"<h3>（三）一般失信与严重失信分层分类处理建议</h3><p>{e(narrative.get('severity_tier_advice') or '')}</p>" if narrative.get('severity_tier_advice') else ""}
+  {f"<h3 id='sec2-2'>（二）科研诚信与学术不端交集及灰色地带补漏建议</h3><p>{e(narrative.get('boundary_and_grey_zone_advice') or '')}</p>" if narrative.get('boundary_and_grey_zone_advice') else ""}
+  {f"<h3 id='sec2-3'>（三）一般失信与严重失信分层分类处理建议</h3><p>{e(narrative.get('severity_tier_advice') or '')}</p>" if narrative.get('severity_tier_advice') else ""}
 
-  <h2>三、修订前查漏补缺建议与推进路线</h2>
+  <h2 id="sec3">三、修订前查漏补缺建议与推进路线</h2>
   <p>{e(narrative.get('high_risk_analysis') or '')}</p>
-  <h3>（一）分阶段修订推进建议</h3>
+  <h3 id="sec3-1">（一）分阶段修订推进建议</h3>
   {roadmap_html}
-  <h3>（二）优先补齐的核心缺口清单（共 {len(issue_arbs)} 项）</h3>
+  <h3 id="sec3-2">（二）优先补齐的核心缺口清单（共 {len(issue_arbs)} 项）</h3>
   {issues_html}
 
   {"" if is_compact else f'''
   <div class="page-break"></div>
-  <h2>四、逐检查点全量溯源底稿表（共 {len(arbs)} 项）</h2>
+  <h2 id="sec4">四、逐检查点全量溯源底稿表（共 {len(arbs)} 项）</h2>
   <table>
     <thead>
       <tr>
