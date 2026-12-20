@@ -278,14 +278,27 @@ def _clean_clause_snippet(text: str, max_len: int = 240) -> str:
 
 
 def _select_priority_gaps(arbs: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Select truly critical gaps (完全没有 / 高风险核心必备) instead of dumping 100+ partial/procedural items."""
-    missing = [a for a in arbs if (a.get("final_verdict") or a.get("arbiter_verdict")) == "未落实"]
-    high_risk_partial = [
-        a
-        for a in arbs
-        if (a.get("final_verdict") or a.get("arbiter_verdict")) == "部分落实" and a.get("high_risk")
-    ]
-    return missing + high_risk_partial
+    """Return ALL checkpoints with issues (not just high-risk), ordered by priority:
+    1. 完全没有 (未落实)
+    2. 校内制度横向一致性/冲突 (C5.04/C5.01) & 高风险衔接项
+    3. 其他 基本达标 (部分落实)
+    4. 程序提示 (待验证)
+    """
+    issues = [a for a in arbs if (a.get("final_verdict") or a.get("arbiter_verdict")) != "已落实"]
+
+    def _rank(a: dict[str, Any]) -> tuple[int, int]:
+        fv = a.get("final_verdict") or a.get("arbiter_verdict") or "待验证"
+        code = a.get("checkpoint_code") or ""
+        sort_o = int(a.get("sort_order") or 9999)
+        if fv == "未落实":
+            return (0, sort_o)
+        if code in ("C5.04", "C5.01") or a.get("high_risk"):
+            return (1, sort_o)
+        if fv == "部分落实":
+            return (2, sort_o)
+        return (3, sort_o)
+
+    return sorted(issues, key=_rank)
 
 
 def export_report_docx(report_id: int, include_audit_trail: bool = True, mode: str = "compact") -> Path:
@@ -372,10 +385,11 @@ def export_report_docx(report_id: int, include_audit_trail: bool = True, mode: s
         (2, "（一）各类别已覆盖亮点"),
         (2, "（二）科研诚信与学术不端交集及“灰色不管地带”补漏建议"),
         (2, "（三）一般失信与严重失信分层分类处理建议"),
-        (2, "（四）兄弟高校优秀条款参考范例（修订借鉴）"),
-        (1, "三、核心缺口查漏补缺建议与修订路线"),
+        (2, "（四）校内不同制度间横向一致性与内部冲突提示"),
+        (2, "（五）兄弟高校优秀条款参考范例（修订借鉴）"),
+        (1, "三、全部待完善要点与修订建议清单"),
         (2, "（一）分阶段修订推进建议"),
-        (2, "（二）优先补齐的核心缺口清单"),
+        (2, "（二）全部待完善要点与修订建议一览表"),
     ]
     if not is_compact:
         toc_entries.append((1, f"四、逐检查点全量溯源底稿表（共 {len(arbs)} 项）"))
@@ -524,11 +538,26 @@ def export_report_docx(report_id: int, include_audit_trail: bool = True, mode: s
         _add_subheading(doc, "（三）一般失信与严重失信分层分类处理建议")
         _add_body(doc, str(narrative["severity_tier_advice"]))
 
+    # Cross-Document Internal Consistency Highlight (C5.04 / C5.01)
+    c504 = next((a for a in arbs if a.get("checkpoint_code") == "C5.04"), None)
+    if c504:
+        _add_subheading(doc, "（四）校内不同制度间横向一致性与内部冲突提示")
+        c504_v = VERDICT_DISPLAY.get(c504.get("final_verdict") or c504.get("arbiter_verdict") or "", "")
+        _add_body(
+            doc,
+            f"对照本校《{c504.get('final_evidence_doc') or c504.get('evidence_doc') or '现行制度文件'}》横向核查（现状：{c504_v}）："
+            f"{c504.get('issue_analysis') or '未发现明显内部冲突。'}",
+            space_after=4,
+        )
+        c504_sug = c504.get("final_fix_suggestion") or c504.get("fix_suggestion") or ""
+        if c504_sug:
+            _add_body(doc, c504_sug, space_after=6, bold_prefix="校内制度衔接修订建议：")
+
     # Benchmark "好作业" Examples
     benches_by_dim = summary.get("benchmarks_by_dim") or {}
     flat_benches = [b for blist in benches_by_dim.values() for b in blist[:1]]
     if flat_benches:
-        _add_subheading(doc, "（四）兄弟高校优秀条款参考范例（修订借鉴）")
+        _add_subheading(doc, "（五）兄弟高校优秀条款参考范例（修订借鉴）")
         for b in flat_benches[:6]:
             clean_txt = _clean_clause_snippet(b.get("clause_text") or "", max_len=240)
             _add_body(
@@ -539,8 +568,8 @@ def export_report_docx(report_id: int, include_audit_trail: bool = True, mode: s
                 bold_prefix=f"★ {b.get('topic_title')}：",
             )
 
-    # ================= SECTION 3: PRIORITY GAPS & REMEDIATION =================
-    _add_heading_bar(doc, "三、核心缺口查漏补缺建议与修订路线")
+    # ================= SECTION 3: ALL ISSUE POINTS & REMEDIATION =================
+    _add_heading_bar(doc, "三、全部待完善要点与修订建议清单")
     if narrative.get("high_risk_analysis"):
         _add_body(doc, narrative["high_risk_analysis"])
 
@@ -555,47 +584,54 @@ def export_report_docx(report_id: int, include_audit_trail: bool = True, mode: s
                 bold_prefix=f"【{phase.get('phase', '')}】",
             )
 
-    # Priority Gaps Compact Table (ONLY truly missing + high-risk, avoiding 100+ page bloat!)
-    priority_gaps = _select_priority_gaps(arbs)
-    partial_cnt = sum(1 for a in arbs if (a.get("final_verdict") or a.get("arbiter_verdict")) == "部分落实")
-    proc_cnt = sum(1 for a in arbs if (a.get("final_verdict") or a.get("arbiter_verdict")) == "待验证")
-    _add_subheading(doc, f"（二）优先补齐的核心缺口清单（共 {len(priority_gaps)} 项）")
+    # ALL Issue Points Compact Table (ordered: 完全没有 -> 校内冲突/重点 -> 基本达标 -> 程序提示)
+    all_issues = _select_priority_gaps(arbs)
+    miss_cnt = sum(1 for a in all_issues if (a.get("final_verdict") or a.get("arbiter_verdict")) == "未落实")
+    partial_cnt = sum(1 for a in all_issues if (a.get("final_verdict") or a.get("arbiter_verdict")) == "部分落实")
+    proc_cnt = sum(1 for a in all_issues if (a.get("final_verdict") or a.get("arbiter_verdict")) == "待验证")
+    _add_subheading(doc, f"（二）全部待完善要点与修订建议一览表（共 {len(all_issues)} 项）")
     _add_body(
         doc,
-        f"说明：为便于快速抓住修订重点，本表仅聚焦列出暂未覆盖（完全没有）及核心衔接提示要点（共 {len(priority_gaps)} 项）；"
-        f"其余 {partial_cnt} 项原则覆盖可细化项（基本达标）与 {proc_cnt} 项程序性提示不在此展开"
-        + ("（如需逐条核对全部明细，可导出“完整底稿版”）。" if is_compact else "（详见第四部分全量底稿明细表）。"),
+        f"本表完整收录全部待完善要点（共 {len(all_issues)} 项），按优先级排序：暂未覆盖（完全没有）{miss_cnt} 项、"
+        f"校内冲突及可细化完善（基本达标）{partial_cnt} 项、程序性提示 {proc_cnt} 项，便于制度修订小组逐项查漏补缺。",
         space_after=5,
     )
-    if not priority_gaps:
-        _add_body(doc, "现有制度已覆盖全部核心必备要点，无明显缺失项。")
+    if not all_issues:
+        _add_body(doc, "现有制度已覆盖全部要点，无待补充项。")
     else:
-        gtbl = doc.add_table(rows=len(priority_gaps) + 1, cols=4)
+        gtbl = doc.add_table(rows=len(all_issues) + 1, cols=4)
         gtbl.alignment = WD_TABLE_ALIGNMENT.CENTER
         _set_table_borders(gtbl)
         _repeat_header_row(gtbl.rows[0])
-        g_headers = ["编号/要点", "现状", "上位政策依据", "修订参考建议"]
-        g_widths = [Cm(4.2), Cm(1.8), Cm(3.5), Cm(7.5)]
+        g_headers = ["编号与要点", "现状", "问题/冲突要点", "修订参考建议"]
+        g_widths = [Cm(3.6), Cm(1.7), Cm(5.7), Cm(6.0)]
         for j, h in enumerate(g_headers):
             cell = gtbl.rows[0].cells[j]
             cell.width = g_widths[j]
             _set_cell_shading(cell, "1E3A8A")
-            _set_cell_margins(cell, top=55, bottom=55, left=65, right=65)
-            _style_run(cell.paragraphs[0].add_run(h), size_pt=8.5, bold=True, color=RGBColor(0xFF, 0xFF, 0xFF))
-        for i, a in enumerate(priority_gaps, 1):
+            _set_cell_margins(cell, top=55, bottom=55, left=60, right=60)
+            _style_run(cell.paragraphs[0].add_run(h), size_pt=9, bold=True, color=RGBColor(0xFF, 0xFF, 0xFF))
+        for i, a in enumerate(all_issues, 1):
             row = gtbl.rows[i]
             _prevent_row_split(row)
             fv = a.get("final_verdict") or a.get("arbiter_verdict") or "待验证"
+            _, _, v_rgb, v_bg = VERDICT_COLORS.get(fv, VERDICT_COLORS["待验证"])
             disp_v = VERDICT_DISPLAY.get(fv, fv)
-            sug = (a.get("final_fix_suggestion") or a.get("fix_suggestion") or a.get("issue_analysis") or "建议结合上位政策补充相应条款。")[:220]
-            vals = [f"{a['checkpoint_code']} {a['checkpoint_name']}", disp_v, (a.get("policy_basis") or "—")[:90], sug]
+            ana = (a.get("issue_analysis") or "暂未在送检制度中检索到完整对应条款。")[:180]
+            sug = (a.get("final_fix_suggestion") or a.get("fix_suggestion") or "建议结合上位政策补充完善。")[:180]
+            vals = [f"{a['checkpoint_code']} {a['checkpoint_name']}", disp_v, ana, sug]
             for j, val in enumerate(vals):
                 cell = row.cells[j]
                 cell.width = g_widths[j]
-                _set_cell_margins(cell, top=50, bottom=50, left=65, right=65)
-                if i % 2 == 0:
-                    _set_cell_shading(cell, "F8FAFC")
-                _style_run(cell.paragraphs[0].add_run(val), size_pt=8.5, bold=(j == 0))
+                cell.vertical_alignment = WD_ALIGN_VERTICAL.TOP
+                _set_cell_margins(cell, top=48, bottom=48, left=60, right=60)
+                if j == 1:
+                    _set_cell_shading(cell, v_bg)
+                    _style_run(cell.paragraphs[0].add_run(val), size_pt=8.5, bold=True, color=v_rgb)
+                else:
+                    if i % 2 == 0:
+                        _set_cell_shading(cell, "F8FAFC")
+                    _style_run(cell.paragraphs[0].add_run(val), size_pt=8.5, bold=(j == 0))
 
     # ================= SECTION 4: FULL TABLE (ONLY IN FULL ARCHIVE MODE) =================
     if not is_compact:
@@ -814,34 +850,47 @@ def render_report_html(report_id: int, include_audit_trail: bool = True, mode: s
     )
 
     priority_gaps = _select_priority_gaps(arbs)
-    partial_cnt = sum(1 for a in arbs if (a.get("final_verdict") or a.get("arbiter_verdict")) == "部分落实")
-    proc_cnt = sum(1 for a in arbs if (a.get("final_verdict") or a.get("arbiter_verdict")) == "待验证")
+    miss_cnt = sum(1 for a in priority_gaps if (a.get("final_verdict") or a.get("arbiter_verdict")) == "未落实")
+    partial_cnt = sum(1 for a in priority_gaps if (a.get("final_verdict") or a.get("arbiter_verdict")) == "部分落实")
+    proc_cnt = sum(1 for a in priority_gaps if (a.get("final_verdict") or a.get("arbiter_verdict")) == "待验证")
     issue_arbs = priority_gaps
     issue_boxes = []
     for a in priority_gaps:
         fv_i = a.get("final_verdict") or a.get("arbiter_verdict") or "待验证"
         disp_v = VERDICT_DISPLAY.get(fv_i, fv_i)
-        div_badge = '<span class="tag t-div">需复核分歧</span>' if not a.get("is_consistent") else ""
-        sug = (a.get("final_fix_suggestion") or a.get("fix_suggestion") or a.get("issue_analysis") or "建议结合上位政策补充相应条款。")[:220]
+        ana = (a.get("issue_analysis") or "暂未在送检制度中检索到完整对应条款。")[:180]
+        sug = (a.get("final_fix_suggestion") or a.get("fix_suggestion") or "建议结合上位政策补充完善。")[:180]
         issue_boxes.append(
             f"<tr>"
-            f"<td><b>{e(a['checkpoint_code'])}</b> {e(a['checkpoint_name'])} {div_badge}</td>"
+            f"<td><b>{e(a['checkpoint_code'])}</b> {e(a['checkpoint_name'])}</td>"
             f"<td><span class='tag t-{e(fv_i)}'>{e(disp_v)}</span></td>"
-            f"<td>{e((a.get('policy_basis') or '—')[:90])}</td>"
+            f"<td>{e(ana)}</td>"
             f"<td>{e(sug)}</td>"
             f"</tr>"
         )
     issues_html = (
-        f"<p style='font-size:11px;color:#475569;'>说明：本表聚焦列出暂未覆盖（完全没有）及核心衔接提示要点（共 {len(priority_gaps)} 项）；"
-        f"其余 {partial_cnt} 项原则覆盖可细化项（基本达标）与 {proc_cnt} 项程序性提示不在此展开。</p>"
+        f"<p>本表完整收录全部待完善要点（共 {len(priority_gaps)} 项），按优先级排序：暂未覆盖（完全没有）{miss_cnt} 项、"
+        f"校内冲突及可细化完善（基本达标）{partial_cnt} 项、程序性提示 {proc_cnt} 项。</p>"
         + (
-            "<table><thead><tr><th style='width:25%'>编号与要点</th><th style='width:10%'>现状</th><th style='width:22%'>上位依据</th><th style='width:43%'>修订参考建议</th></tr></thead><tbody>"
+            "<table><thead><tr><th style='width:22%'>编号与要点</th><th style='width:10%'>现状</th><th style='width:34%'>问题/冲突要点</th><th style='width:34%'>修订参考建议</th></tr></thead><tbody>"
             + "".join(issue_boxes)
             + "</tbody></table>"
             if issue_boxes
-            else "<p>现有制度已覆盖全部核心必备要点，无明显缺失项。</p>"
+            else "<p>现有制度已覆盖全部要点，无待补充项。</p>"
         )
     )
+
+    c504_html = ""
+    c504_row = next((a for a in arbs if a.get("checkpoint_code") == "C5.04"), None)
+    if c504_row:
+        c504_v = VERDICT_DISPLAY.get(c504_row.get("final_verdict") or c504_row.get("arbiter_verdict") or "", "")
+        c504_sug = c504_row.get("final_fix_suggestion") or c504_row.get("fix_suggestion") or ""
+        c504_html = (
+            f"<h3 id='sec2-4'>（四）校内不同制度间横向一致性与内部冲突提示</h3>"
+            f"<p>对照本校《{e(c504_row.get('final_evidence_doc') or c504_row.get('evidence_doc') or '现行制度文件')}》横向核查（现状：{e(c504_v)}）："
+            f"{e(c504_row.get('issue_analysis') or '未发现明显内部冲突。')}</p>"
+            + (f"<p><b>校内制度衔接修订建议：</b>{e(c504_sug)}</p>" if c504_sug else "")
+        )
 
     full_rows_html = []
     for a in arbs:
@@ -1004,9 +1053,10 @@ def render_report_html(report_id: int, include_audit_trail: bool = True, mode: s
       <li class="toc-l2"><a href="#sec2-1">（一）各类别已覆盖亮点</a></li>
       <li class="toc-l2"><a href="#sec2-2">（二）科研诚信与学术不端交集及灰色地带补漏建议</a></li>
       <li class="toc-l2"><a href="#sec2-3">（三）一般失信与严重失信分层分类处理建议</a></li>
-      <li class="toc-l1"><a href="#sec3">三、修订前查漏补缺建议与推进路线</a></li>
+      <li class="toc-l2"><a href="#sec2-4">（四）校内不同制度间横向一致性与内部冲突提示</a></li>
+      <li class="toc-l1"><a href="#sec3">三、全部待完善要点与修订建议清单</a></li>
       <li class="toc-l2"><a href="#sec3-1">（一）分阶段修订推进建议</a></li>
-      <li class="toc-l2"><a href="#sec3-2">（二）优先补齐的核心缺口清单</a></li>
+      <li class="toc-l2"><a href="#sec3-2">（二）全部待完善要点与修订建议一览表</a></li>
       {"" if is_compact else f'<li class="toc-l1"><a href="#sec4">四、逐检查点全量溯源底稿表（共 {len(arbs)} 项）</a></li>'}
     </ul>
   </div>
@@ -1042,12 +1092,13 @@ def render_report_html(report_id: int, include_audit_trail: bool = True, mode: s
 
   {f"<h3 id='sec2-2'>（二）科研诚信与学术不端交集及灰色地带补漏建议</h3><p>{e(narrative.get('boundary_and_grey_zone_advice') or '')}</p>" if narrative.get('boundary_and_grey_zone_advice') else ""}
   {f"<h3 id='sec2-3'>（三）一般失信与严重失信分层分类处理建议</h3><p>{e(narrative.get('severity_tier_advice') or '')}</p>" if narrative.get('severity_tier_advice') else ""}
+  {c504_html}
 
-  <h2 id="sec3">三、修订前查漏补缺建议与推进路线</h2>
+  <h2 id="sec3">三、全部待完善要点与修订建议清单</h2>
   <p>{e(narrative.get('high_risk_analysis') or '')}</p>
   <h3 id="sec3-1">（一）分阶段修订推进建议</h3>
   {roadmap_html}
-  <h3 id="sec3-2">（二）优先补齐的核心缺口清单（共 {len(issue_arbs)} 项）</h3>
+  <h3 id="sec3-2">（二）全部待完善要点与修订建议一览表（共 {len(issue_arbs)} 项）</h3>
   {issues_html}
 
   {"" if is_compact else f'''
