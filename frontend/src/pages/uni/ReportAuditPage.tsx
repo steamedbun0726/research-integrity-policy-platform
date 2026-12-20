@@ -131,7 +131,7 @@ export default function ReportAuditPage({
       final_evidence_clause: ev.evidence_clause || '',
       final_evidence_quote: ev.evidence_quote || '',
       final_fix_suggestion: ev.suggestion || f.final_fix_suggestion,
-      human_note: `采纳 ${ev.model_name}`,
+      human_note: '经人工复核确认',
     }))
   }
 

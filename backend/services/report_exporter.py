@@ -379,10 +379,9 @@ def export_report_docx(report_id: int, include_audit_trail: bool = True, mode: s
     ]
     if not is_compact:
         toc_entries.append((1, f"四、逐检查点全量溯源底稿表（共 {len(arbs)} 项）"))
-    if include_audit_trail:
-        div_cnt = sum(1 for a in arbs if (not a.get("is_consistent")) or a.get("human_review_status") == "已修改")
-        if div_cnt > 0 or not is_compact:
-            toc_entries.append((1, f"附表：分歧与人工复核留痕（共 {div_cnt} 项）"))
+        if include_audit_trail:
+            div_cnt = sum(1 for a in arbs if (not a.get("is_consistent")) or a.get("human_review_status") == "已修改")
+            toc_entries.append((1, f"五、附表：分歧与人工复核留痕（共 {div_cnt} 项）"))
 
     for lvl, title_txt in toc_entries:
         tp_i = doc.add_paragraph()
@@ -661,8 +660,8 @@ def export_report_docx(report_id: int, include_audit_trail: bool = True, mode: s
                         _set_cell_shading(cell, "F8FAFC")
                     _style_run(cell.paragraphs[0].add_run(val), size_pt=8.2, bold=(j == 0))
 
-    # ================= SECTION 5: MULTI-MODEL DIVERGENCE & AUDIT TRAIL =================
-    if include_audit_trail:
+    # ================= SECTION 5: MULTI-MODEL DIVERGENCE & AUDIT TRAIL (FULL ARCHIVE ONLY) =================
+    if include_audit_trail and (not is_compact):
         div_arbs = [a for a in arbs if (not a.get("is_consistent")) or a.get("human_review_status") == "已修改"]
         doc.add_page_break()
         _add_heading_bar(doc, f"五、附表：多模型分歧与仲裁/人工复核留痕（共 {len(div_arbs)} 项）")
@@ -689,14 +688,19 @@ def export_report_docx(report_id: int, include_audit_trail: bool = True, mode: s
                 _prevent_row_split(row)
                 evs = evals_by_cp.get(a["checkpoint_code"], [])
                 ev_summary = "\n".join(
-                    f"• {e['model_name']}：【{e['verdict']}】{(e.get('analysis') or '')[:90]}"
-                    for e in evs
+                    f"• 初检模型{idx}：【{VERDICT_DISPLAY.get(ev['verdict'], ev['verdict'])}】{(ev.get('analysis') or '')[:90]}"
+                    for idx, ev in enumerate(evs, 1)
                 )
+                raw_fv = a.get("final_verdict") or a.get("arbiter_verdict") or ""
+                disp_fv = VERDICT_DISPLAY.get(raw_fv, raw_fv)
+                hnote = a.get("human_note") or ""
+                if hnote.startswith("采纳 "):
+                    hnote = "经人工复核确认"
                 final_txt = (
-                    f"最终判定：{a.get('final_verdict') or a.get('arbiter_verdict')}\n"
+                    f"覆盖现状：{disp_fv}\n"
                     f"复核状态：{a.get('human_review_status', '待复核')}\n"
                     f"{('复核人：' + a['reviewed_by'] + ' ') if a.get('reviewed_by') else ''}"
-                    f"{('备注：' + a['human_note']) if a.get('human_note') else ''}"
+                    f"{('备注：' + hnote) if hnote else ''}"
                 ).strip()
                 vals = [
                     f"{a['checkpoint_code']}\n{a['checkpoint_name']}",
@@ -877,24 +881,29 @@ def render_report_html(report_id: int, include_audit_trail: bool = True, mode: s
         )
 
     audit_section_html = ""
-    if include_audit_trail:
+    if include_audit_trail and (not is_compact):
         div_arbs = [a for a in arbs if (not a.get("is_consistent")) or a.get("human_review_status") == "已修改"]
         div_rows = []
         for a in div_arbs:
             evs = evals_by_cp.get(a["checkpoint_code"], [])
             ev_li = "".join(
-                f"<div><b>{e(ev['model_name'])}</b> [{e(ev['verdict'])}]：{e((ev.get('analysis') or '')[:110])}</div>"
-                for ev in evs
+                f"<div><b>初检模型{idx}</b> [{e(VERDICT_DISPLAY.get(ev['verdict'], ev['verdict']))}]：{e((ev.get('analysis') or '')[:110])}</div>"
+                for idx, ev in enumerate(evs, 1)
             )
+            raw_fv = a.get("final_verdict") or a.get("arbiter_verdict") or ""
+            disp_fv = VERDICT_DISPLAY.get(raw_fv, raw_fv)
+            hnote = a.get("human_note") or ""
+            if hnote.startswith("采纳 "):
+                hnote = "经人工复核确认"
             div_rows.append(
                 f"<tr>"
                 f"<td><b>{e(a['checkpoint_code'])}</b><br/>{e(a['checkpoint_name'])}</td>"
                 f"<td>{e(a.get('divergence_type', '分歧'))}</td>"
                 f"<td>{ev_li or '—'}</td>"
                 f"<td>{e(a.get('decision_rationale') or '—')}</td>"
-                f"<td><b>{e(a.get('final_verdict') or a.get('arbiter_verdict') or '')}</b><br/>"
+                f"<td><b>{e(disp_fv)}</b><br/>"
                 f"状态：{e(a.get('human_review_status', '待复核'))}"
-                f"{('<br/>备注：' + e(a['human_note'])) if a.get('human_note') else ''}</td>"
+                f"{('<br/>备注：' + e(hnote)) if hnote else ''}</td>"
                 f"</tr>"
             )
         audit_section_html = f"""
