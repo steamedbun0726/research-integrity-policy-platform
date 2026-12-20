@@ -262,6 +262,59 @@ def _build_eval_messages(
     ]
 
 
+def resolve_majority_consensus(evals: list[dict[str, Any]]) -> dict[str, Any]:
+    """Programmatically enforce unanimous + strict majority rule and eliminate pseudo-divergences."""
+    verdicts = [_normalize_verdict(e.get("verdict")) for e in evals if e.get("verdict")]
+    if not verdicts:
+        return {
+            "locked_verdict": None,
+            "is_consistent": False,
+            "divergence_type": "无多数分歧",
+            "note": "无有效初检结论",
+        }
+    total = len(verdicts)
+    counts: dict[str, int] = {}
+    for v in verdicts:
+        counts[v] = counts.get(v, 0) + 1
+    distinct = set(counts.keys())
+
+    # 1. Unanimous (e.g. 3/3 all say 基本有) -> NEVER flag as divergence!
+    if len(distinct) == 1:
+        v = verdicts[0]
+        return {
+            "locked_verdict": v,
+            "is_consistent": True,
+            "divergence_type": "无分歧",
+            "note": f"全部 {total} 个初检模型结论完全一致（{VERDICT_DISPLAY_MAP.get(v, v)}）。",
+        }
+
+    # 2. Strict majority (e.g. 2 vs 1) -> ALWAYS adopt majority verdict!
+    top_v, top_cnt = max(counts.items(), key=lambda kv: kv[1])
+    if top_cnt > total / 2:
+        has_extreme_conflict = ("已落实" in distinct) and ("未落实" in distinct)
+        if has_extreme_conflict:
+            return {
+                "locked_verdict": top_v,
+                "is_consistent": False,
+                "divergence_type": "极端对立（已按多数裁定）",
+                "note": f"按少数服从多数原则暂定为【{VERDICT_DISPLAY_MAP.get(top_v, top_v)}】（{top_cnt}/{total}票），因存在「有」与「完全没有」对立，保留人工快速复核标记。",
+            }
+        return {
+            "locked_verdict": top_v,
+            "is_consistent": True,
+            "divergence_type": "无分歧",
+            "note": f"按少数服从多数原则采信多数模型结论【{VERDICT_DISPLAY_MAP.get(top_v, top_v)}】（{top_cnt}/{total}票，相邻档位微差不计为分歧）。",
+        }
+
+    # 3. No strict majority (e.g. 1:1:1 three-way split or 1:1 tie) -> True divergence for arbiter + human review
+    return {
+        "locked_verdict": None,
+        "is_consistent": False,
+        "divergence_type": "无多数分歧",
+        "note": f"各初检模型未形成多数意见（{', '.join(f'{VERDICT_DISPLAY_MAP.get(k, k)}×{v}' for k, v in counts.items())}），由仲裁模型综合裁定并推送人工复核。",
+    }
+
+
 def _build_arbiter_messages(
     uni_name: str,
     cp: dict[str, Any],
@@ -269,16 +322,22 @@ def _build_arbiter_messages(
     matter_type: str,
     eval_rows: list[dict[str, Any]],
 ) -> list[dict[str, str]]:
+    consensus = resolve_majority_consensus(eval_rows)
+    locked_hint = (
+        f"程序已按多数决规则锁定本项最终结论为【{consensus['locked_verdict']}】（{consensus['note']}），"
+        "请保持该 arbiter_verdict 不变，重点整合最准确的条款依据、原文摘录与修订参考建议。"
+        if consensus["locked_verdict"]
+        else f"{consensus['note']} 请仔细对照规则与各模型依据，给出权威裁定并详细写明决策理由。"
+    )
     system_prompt = (
-        f"你是高校科研诚信制度合规检测的【首席仲裁模型】。你正在对【{uni_name}】的单个检查点进行多模型结果仲裁与汇总。\n"
+        f"你是高校科研诚信制度查漏补缺的【首席仲裁模型】。你正在对【{uni_name}】的单个要点进行多模型结果汇总。\n"
         "你的职责：\n"
         "1. 审阅检查点原始规则、上位政策条文，以及多个初检大模型（M1, M2, M3...）各自独立的检测结果与条款依据。\n"
-        "2. 判断各初检模型之间是否一致：\n"
-        "   - 不仅看四态标签（已落实/部分落实/未落实/待验证）是否相同，还要审视各模型引用的条款依据与问题分析是否存在实质冲突。\n"
-        "   - 若任一模型结论不同，或核心判断依据冲突，必须将 is_consistent 设为 false，并指明 divergence_type。\n"
-        "3. 给出该检查点权威、审慎的最终汇总判定（arbiter_verdict），综合最准确的条款引用（不得编造）与可落地整改建议。\n"
-        "4. 重点要求：无论是否一致（尤其是存在问题且模型输出不一致时），你必须在 decision_rationale 中清晰写出【最终汇总输出的决策依据】——说明各模型的观点异同、你采信或否定某模型判断的具体理由，以便后续人工复核完善。\n"
-        "5. 严格返回单个合法 JSON 对象。"
+        "2. 严格遵守“全票一致即无分歧、少数服从多数”原则：\n"
+        "   - 若全部模型结论一致，不得仅因引用条文表述略有差异而判定为分歧；\n"
+        f"   - {locked_hint}\n"
+        "3. 综合最准确的条款引用（不得编造）与温和、建设性的修订参考建议，在 decision_rationale 中简明说明各模型观点与采信依据。\n"
+        "4. 严格返回单个合法 JSON 对象。"
     )
 
     eval_blocks = []
@@ -988,6 +1047,7 @@ async def _execute_detection_pipeline(run_id: int) -> None:
             async with arb_sem:
                 if run_id in _PAUSE_FLAGS:
                     return
+                consensus = resolve_majority_consensus(evals)
                 if arbiter_model:
                     messages = _build_arbiter_messages(uni["name"], cp, matrix_row, run["matter_type"], evals)
                     try:
@@ -998,11 +1058,11 @@ async def _execute_detection_pipeline(run_id: int) -> None:
                             fallback_cfg=fallback_model,
                         )
                         parsed = extract_json_object(res["content"])
-                        verdict = _normalize_verdict(parsed.get("arbiter_verdict"))
-                        # Verify programmatic verdict consistency in addition to semantic arbiter consistency
-                        distinct_verdicts = {e["verdict"] for e in evals}
-                        is_consistent = bool(parsed.get("is_consistent", True)) and (len(distinct_verdicts) <= 1)
-                        div_type = _normalize_divergence(parsed.get("divergence_type"), is_consistent)
+                        llm_verdict = _normalize_verdict(parsed.get("arbiter_verdict"))
+                        # Programmatically enforce unanimity & strict majority rule
+                        verdict = consensus["locked_verdict"] or llm_verdict
+                        is_consistent = consensus["is_consistent"]
+                        div_type = consensus["divergence_type"]
                         has_issue = 0 if verdict == "已落实" else 1
                         high_risk = 1 if bool(parsed.get("high_risk")) else 0
                         tokens = res["prompt_tokens"] + res["completion_tokens"]
@@ -1013,6 +1073,8 @@ async def _execute_detection_pipeline(run_id: int) -> None:
                         issue_ana = str(parsed.get("issue_analysis") or "")
                         fix_sug = str(parsed.get("fix_suggestion") or "")
                         rationale = str(parsed.get("decision_rationale") or "")
+                        if consensus["note"] and consensus["note"] not in rationale:
+                            rationale = f"{consensus['note']} {rationale}".strip()
 
                         with db_session() as conn:
                             conn.execute(
@@ -1069,16 +1131,12 @@ async def _execute_detection_pipeline(run_id: int) -> None:
                     # Majority-vote fallback if user explicitly chose no separate arbiter model
                     verdicts = [e["verdict"] for e in evals]
                     distinct = set(verdicts)
-                    is_consistent = len(distinct) <= 1
-                    chosen_verdict = max(distinct, key=lambda v: verdicts.count(v))
+                    is_consistent = consensus["is_consistent"]
+                    chosen_verdict = consensus["locked_verdict"] or max(distinct, key=lambda v: verdicts.count(v))
                     rep = next((e for e in evals if e["verdict"] == chosen_verdict), evals[0])
                     has_issue = 0 if chosen_verdict == "已落实" else 1
-                    verdict_summary = ", ".join(f"{e['model_name']}={e['verdict']}" for e in evals)
-                    rationale = (
-                        "各初检模型结论一致。"
-                        if is_consistent
-                        else f"未配置独立仲裁模型，按多数一致规则暂定为【{chosen_verdict}】（各模型结论：{verdict_summary}），请人工重点复核。"
-                    )
+                    verdict_summary = ", ".join(f"{e['model_name']}={VERDICT_DISPLAY_MAP.get(e['verdict'], e['verdict'])}" for e in evals)
+                    rationale = f"{consensus['note']}（各模型结论：{verdict_summary}）"
                     with db_session() as conn:
                         conn.execute(
                             """UPDATE checkpoint_arbitrations
@@ -1092,7 +1150,7 @@ async def _execute_detection_pipeline(run_id: int) -> None:
                                WHERE id=?""",
                             (
                                 1 if is_consistent else 0,
-                                "无分歧" if is_consistent else "结论分歧",
+                                consensus["divergence_type"],
                                 chosen_verdict,
                                 has_issue,
                                 max(e["high_risk"] for e in evals),
