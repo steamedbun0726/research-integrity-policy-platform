@@ -248,9 +248,24 @@ def _add_page_number_footer(section) -> None:
     _style_run(r3, size_pt=8.5, color=RGBColor(0x64, 0x74, 0x8B))
 
 
-def export_report_docx(report_id: int, include_audit_trail: bool = True) -> Path:
-    """Generate a high-grade official Word (.docx) compliance report."""
+def _select_priority_gaps(arbs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Select truly critical gaps (完全没有 / 高风险核心必备) instead of dumping 100+ partial/procedural items."""
+    missing = [a for a in arbs if (a.get("final_verdict") or a.get("arbiter_verdict")) == "未落实"]
+    high_risk_partial = [
+        a
+        for a in arbs
+        if (a.get("final_verdict") or a.get("arbiter_verdict")) == "部分落实" and a.get("high_risk")
+    ]
+    return missing + high_risk_partial
+
+
+def export_report_docx(report_id: int, include_audit_trail: bool = True, mode: str = "compact") -> Path:
+    """Generate a high-grade official Word (.docx) advisory report.
+    mode='compact' (default): 4-6 page executive advisory report focused on category completeness, critical gaps & benchmarks.
+    mode='full': complete archive with full checkpoint traceability table & audit trail.
+    """
     ensure_dirs()
+    is_compact = mode != "full"
     bundle = _load_report_bundle(report_id)
     rep = bundle["report"]
     summary = bundle["summary"]
@@ -487,107 +502,126 @@ def export_report_docx(report_id: int, include_audit_trail: bool = True) -> Path
                 bold_prefix=f"★ {b.get('topic_title')}：",
             )
 
-    # ================= SECTION 3: HIGH RISK & REMEDIATION =================
-    _add_heading_bar(doc, "三、高风险瑕疵剖析与分级整改路线图")
+    # ================= SECTION 3: PRIORITY GAPS & REMEDIATION =================
+    _add_heading_bar(doc, "三、核心缺口查漏补缺建议与修订路线")
     if narrative.get("high_risk_analysis"):
         _add_body(doc, narrative["high_risk_analysis"])
 
     roadmap = narrative.get("remediation_roadmap") or []
     if roadmap:
-        _add_subheading(doc, "（一）分阶段整改推进路线图")
+        _add_subheading(doc, "（一）分阶段修订推进建议")
         for phase in roadmap:
             _add_body(
                 doc,
-                f"重点：{phase.get('focus', '')}；具体举措：" + "；".join(phase.get("actions") or []),
-                space_after=5,
+                f"重点：{phase.get('focus', '')}；建议举措：" + "；".join(phase.get("actions") or []),
+                space_after=4,
                 bold_prefix=f"【{phase.get('phase', '')}】",
             )
 
-    # Priority Issues Listing
-    issue_arbs = [a for a in arbs if (a.get("final_verdict") or a.get("arbiter_verdict")) != "已落实"]
-    _add_subheading(doc, f"（二）重点问题与整改建议清单（共 {len(issue_arbs)} 项）")
-    if not issue_arbs:
-        _add_body(doc, "本次核验未发现存在问题的检查点。")
+    # Priority Gaps Compact Table (ONLY truly missing + high-risk, avoiding 100+ page bloat!)
+    priority_gaps = _select_priority_gaps(arbs)
+    partial_cnt = sum(1 for a in arbs if (a.get("final_verdict") or a.get("arbiter_verdict")) == "部分落实")
+    proc_cnt = sum(1 for a in arbs if (a.get("final_verdict") or a.get("arbiter_verdict")) == "待验证")
+    _add_subheading(doc, f"（二）优先补齐的核心缺口清单（共 {len(priority_gaps)} 项）")
+    _add_body(
+        doc,
+        f"说明：为便于快速抓住修订重点，本表仅聚焦列出暂未覆盖（完全没有）及核心衔接提示要点（共 {len(priority_gaps)} 项）；"
+        f"其余 {partial_cnt} 项原则覆盖可细化项（基本有）与 {proc_cnt} 项程序性提示不在此展开"
+        + ("（如需逐条核对全部明细，可导出“完整底稿版”）。" if is_compact else "（详见第四部分全量底稿明细表）。"),
+        space_after=5,
+    )
+    if not priority_gaps:
+        _add_body(doc, "现有制度已覆盖全部核心必备要点，无明显缺失项。")
     else:
-        for a in issue_arbs:
+        gtbl = doc.add_table(rows=len(priority_gaps) + 1, cols=4)
+        gtbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+        _set_table_borders(gtbl)
+        _repeat_header_row(gtbl.rows[0])
+        g_headers = ["编号/要点", "现状", "上位政策依据", "修订参考建议"]
+        g_widths = [Cm(4.2), Cm(1.8), Cm(3.5), Cm(7.5)]
+        for j, h in enumerate(g_headers):
+            cell = gtbl.rows[0].cells[j]
+            cell.width = g_widths[j]
+            _set_cell_shading(cell, "1E3A8A")
+            _set_cell_margins(cell, top=55, bottom=55, left=65, right=65)
+            _style_run(cell.paragraphs[0].add_run(h), size_pt=8.5, bold=True, color=RGBColor(0xFF, 0xFF, 0xFF))
+        for i, a in enumerate(priority_gaps, 1):
+            row = gtbl.rows[i]
+            _prevent_row_split(row)
             fv = a.get("final_verdict") or a.get("arbiter_verdict") or "待验证"
-            tags = [fv, a.get("requirement_type", "")]
-            if a.get("high_risk"):
-                tags.append("高风险红线")
-            if not a.get("is_consistent"):
-                tags.append(f"模型存在{a.get('divergence_type', '分歧')}")
-            tag_str = " · ".join(t for t in tags if t)
-            _add_body(
-                doc,
-                f"（{tag_str}）\n"
-                f"  • 上位政策依据：{a.get('policy_basis') or '—'}\n"
-                f"  • 问题剖析：{a.get('issue_analysis') or '—'}\n"
-                f"  • 整改/取证建议：{a.get('final_fix_suggestion') or a.get('fix_suggestion') or '—'}",
-                space_after=6,
-                bold_prefix=f"【{a['checkpoint_code']}】{a['checkpoint_name']} ",
-            )
-
-    # ================= SECTION 4: FULL 166-CHECKPOINT TABLE =================
-    doc.add_page_break()
-    _add_heading_bar(doc, f"四、逐检查点核验明细表（共 {len(arbs)} 项·全称无截断）")
-    ftbl = doc.add_table(rows=len(arbs) + 1, cols=6)
-    ftbl.alignment = WD_TABLE_ALIGNMENT.CENTER
-    _set_table_borders(ftbl)
-    _repeat_header_row(ftbl.rows[0])
-    f_headers = ["编号", "检查点全称", "要求性质", "最终判定", "条款依据与原文摘录", "核验说明与整改建议"]
-    f_widths = [Cm(1.5), Cm(3.5), Cm(1.7), Cm(1.8), Cm(4.2), Cm(4.3)]
-    for j, h in enumerate(f_headers):
-        cell = ftbl.rows[0].cells[j]
-        cell.width = f_widths[j]
-        _set_cell_shading(cell, "1E3A8A")
-        _set_cell_margins(cell, top=60, bottom=60, left=60, right=60)
-        _style_run(cell.paragraphs[0].add_run(h), size_pt=8.5, bold=True, color=RGBColor(0xFF, 0xFF, 0xFF))
-
-    for i, a in enumerate(arbs, 1):
-        row = ftbl.rows[i]
-        _prevent_row_split(row)
-        fv = a.get("final_verdict") or a.get("arbiter_verdict") or "待验证"
-        _, _, v_rgb, v_bg = VERDICT_COLORS.get(fv, VERDICT_COLORS["待验证"])
-        ev_doc = a.get("final_evidence_doc") or a.get("evidence_doc") or ""
-        ev_cl = a.get("final_evidence_clause") or a.get("evidence_clause") or ""
-        ev_q = a.get("final_evidence_quote") or a.get("evidence_quote") or ""
-        ev_text = " ".join(x for x in [f"《{ev_doc}》" if ev_doc else "", ev_cl] if x).strip()
-        if ev_q:
-            ev_text = f"{ev_text}\n“{ev_q}”" if ev_text else f"“{ev_q}”"
-        if not ev_text:
-            ev_text = "制度文本未见对应条款"
-
-        note_parts = []
-        if a.get("issue_analysis"):
-            note_parts.append(a["issue_analysis"])
-        sug = a.get("final_fix_suggestion") or a.get("fix_suggestion") or ""
-        if sug:
-            note_parts.append(f"建议：{sug}")
-        if a.get("human_note"):
-            note_parts.append(f"人工复核：{a['human_note']}")
-        note_text = "\n".join(note_parts) or "已按规则核验通过"
-
-        verdict_label = fv + ("\n[高风险]" if a.get("high_risk") else "") + ("\n[有分歧]" if not a.get("is_consistent") else "")
-        vals = [
-            a["checkpoint_code"],
-            a["checkpoint_name"],
-            a.get("requirement_type", ""),
-            verdict_label,
-            ev_text,
-            note_text,
-        ]
-        for j, val in enumerate(vals):
-            cell = row.cells[j]
-            cell.width = f_widths[j]
-            cell.vertical_alignment = WD_ALIGN_VERTICAL.TOP
-            _set_cell_margins(cell, top=50, bottom=50, left=55, right=55)
-            if j == 3:
-                _set_cell_shading(cell, v_bg)
-                _style_run(cell.paragraphs[0].add_run(val), size_pt=8.5, bold=True, color=v_rgb)
-            else:
+            disp_v = VERDICT_DISPLAY.get(fv, fv)
+            sug = (a.get("final_fix_suggestion") or a.get("fix_suggestion") or a.get("issue_analysis") or "建议结合上位政策补充相应条款。")[:220]
+            vals = [f"{a['checkpoint_code']} {a['checkpoint_name']}", disp_v, (a.get("policy_basis") or "—")[:90], sug]
+            for j, val in enumerate(vals):
+                cell = row.cells[j]
+                cell.width = g_widths[j]
+                _set_cell_margins(cell, top=50, bottom=50, left=65, right=65)
                 if i % 2 == 0:
                     _set_cell_shading(cell, "F8FAFC")
-                _style_run(cell.paragraphs[0].add_run(val), size_pt=8.2, bold=(j == 0))
+                _style_run(cell.paragraphs[0].add_run(val), size_pt=8.5, bold=(j == 0))
+
+    # ================= SECTION 4: FULL TABLE (ONLY IN FULL ARCHIVE MODE) =================
+    if not is_compact:
+        doc.add_page_break()
+        _add_heading_bar(doc, f"四、逐检查点全量溯源底稿表（共 {len(arbs)} 项）")
+        ftbl = doc.add_table(rows=len(arbs) + 1, cols=6)
+        ftbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+        _set_table_borders(ftbl)
+        _repeat_header_row(ftbl.rows[0])
+        f_headers = ["编号", "要点全称", "要求性质", "覆盖现状", "条款依据与原文摘录", "说明与修订建议"]
+        f_widths = [Cm(1.5), Cm(3.5), Cm(1.7), Cm(1.8), Cm(4.2), Cm(4.3)]
+        for j, h in enumerate(f_headers):
+            cell = ftbl.rows[0].cells[j]
+            cell.width = f_widths[j]
+            _set_cell_shading(cell, "1E3A8A")
+            _set_cell_margins(cell, top=60, bottom=60, left=60, right=60)
+            _style_run(cell.paragraphs[0].add_run(h), size_pt=8.5, bold=True, color=RGBColor(0xFF, 0xFF, 0xFF))
+
+        for i, a in enumerate(arbs, 1):
+            row = ftbl.rows[i]
+            _prevent_row_split(row)
+            fv = a.get("final_verdict") or a.get("arbiter_verdict") or "待验证"
+            _, _, v_rgb, v_bg = VERDICT_COLORS.get(fv, VERDICT_COLORS["待验证"])
+            ev_doc = a.get("final_evidence_doc") or a.get("evidence_doc") or ""
+            ev_cl = a.get("final_evidence_clause") or a.get("evidence_clause") or ""
+            ev_q = a.get("final_evidence_quote") or a.get("evidence_quote") or ""
+            ev_text = " ".join(x for x in [f"《{ev_doc}》" if ev_doc else "", ev_cl] if x).strip()
+            if ev_q:
+                ev_text = f"{ev_text}\n“{ev_q[:160]}”" if ev_text else f"“{ev_q[:160]}”"
+            if not ev_text:
+                ev_text = "制度文本未见对应条款"
+
+            note_parts = []
+            if a.get("issue_analysis"):
+                note_parts.append(a["issue_analysis"][:160])
+            sug = a.get("final_fix_suggestion") or a.get("fix_suggestion") or ""
+            if sug:
+                note_parts.append(f"建议：{sug[:160]}")
+            if a.get("human_note"):
+                note_parts.append(f"人工复核：{a['human_note']}")
+            note_text = "\n".join(note_parts) or "已有对应条款覆盖"
+
+            verdict_label = VERDICT_DISPLAY.get(fv, fv) + ("\n[有分歧]" if not a.get("is_consistent") else "")
+            vals = [
+                a["checkpoint_code"],
+                a["checkpoint_name"],
+                a.get("requirement_type", ""),
+                verdict_label,
+                ev_text,
+                note_text,
+            ]
+            for j, val in enumerate(vals):
+                cell = row.cells[j]
+                cell.width = f_widths[j]
+                cell.vertical_alignment = WD_ALIGN_VERTICAL.TOP
+                _set_cell_margins(cell, top=50, bottom=50, left=55, right=55)
+                if j == 3:
+                    _set_cell_shading(cell, v_bg)
+                    _style_run(cell.paragraphs[0].add_run(val), size_pt=8.5, bold=True, color=v_rgb)
+                else:
+                    if i % 2 == 0:
+                        _set_cell_shading(cell, "F8FAFC")
+                    _style_run(cell.paragraphs[0].add_run(val), size_pt=8.2, bold=(j == 0))
 
     # ================= SECTION 5: MULTI-MODEL DIVERGENCE & AUDIT TRAIL =================
     if include_audit_trail:
@@ -642,7 +676,8 @@ def export_report_docx(report_id: int, include_audit_trail: bool = True) -> Path
                     _style_run(cell.paragraphs[0].add_run(val), size_pt=8.2, bold=(j == 0))
 
     safe_uni = "".join(ch for ch in uni_name if ch.isalnum() or "\u4e00" <= ch <= "\u9fff")
-    out_file = EXPORT_DIR / f"{safe_uni}_制度查漏补缺参考建议_{ver_code}_V{rep['report_version']}_R{report_id}.docx"
+    mode_tag = "精简版" if is_compact else "完整底稿版"
+    out_file = EXPORT_DIR / f"{safe_uni}_制度查漏补缺参考建议_{mode_tag}_{ver_code}_V{rep['report_version']}_R{report_id}.docx"
     doc.save(str(out_file))
 
     with db_session() as conn:
@@ -693,8 +728,9 @@ def _render_dimension_svg(dimensions: list[dict[str, Any]]) -> str:
     return "".join(svg_parts)
 
 
-def render_report_html(report_id: int, include_audit_trail: bool = True) -> str:
-    """Render publication-grade print-ready HTML for web preview and headless Edge PDF export."""
+def render_report_html(report_id: int, include_audit_trail: bool = True, mode: str = "compact") -> str:
+    """Render publication-grade print-ready HTML for web preview and headless Edge/LibreOffice PDF export."""
+    is_compact = mode != "full"
     bundle = _load_report_bundle(report_id)
     rep = bundle["report"]
     summary = bundle["summary"]
@@ -735,25 +771,35 @@ def render_report_html(report_id: int, include_audit_trail: bool = True) -> str:
         for p in (narrative.get("remediation_roadmap") or [])
     )
 
-    issue_arbs = [a for a in arbs if (a.get("final_verdict") or a.get("arbiter_verdict")) != "已落实"]
+    priority_gaps = _select_priority_gaps(arbs)
+    partial_cnt = sum(1 for a in arbs if (a.get("final_verdict") or a.get("arbiter_verdict")) == "部分落实")
+    proc_cnt = sum(1 for a in arbs if (a.get("final_verdict") or a.get("arbiter_verdict")) == "待验证")
+    issue_arbs = priority_gaps
     issue_boxes = []
-    for a in issue_arbs:
+    for a in priority_gaps:
         fv_i = a.get("final_verdict") or a.get("arbiter_verdict") or "待验证"
-        risk_badge = '<span class="tag t-risk">高风险红线</span>' if a.get("high_risk") else ""
-        div_badge = '<span class="tag t-div">模型分歧</span>' if not a.get("is_consistent") else ""
+        disp_v = VERDICT_DISPLAY.get(fv_i, fv_i)
+        div_badge = '<span class="tag t-div">需复核分歧</span>' if not a.get("is_consistent") else ""
+        sug = (a.get("final_fix_suggestion") or a.get("fix_suggestion") or a.get("issue_analysis") or "建议结合上位政策补充相应条款。")[:220]
         issue_boxes.append(
-            f"<div class='issue-box'>"
-            f"<div class='issue-hd'><span class='cp-id'>{e(a['checkpoint_code'])}</span> <b>{e(a['checkpoint_name'])}</b>"
-            f"<span class='tag t-{e(fv_i)}'>{e(fv_i)}</span>"
-            f"<span class='tag t-req'>{e(a.get('requirement_type', ''))}</span>"
-            f"{risk_badge}{div_badge}"
-            f"</div>"
-            f"<div class='issue-meta'><b>上位政策依据：</b>{e(a.get('policy_basis') or '—')}</div>"
-            f"<div class='issue-body'><b>问题剖析：</b>{e(a.get('issue_analysis') or '—')}</div>"
-            f"<div class='issue-sug'><b>整改/取证建议：</b>{e(a.get('final_fix_suggestion') or a.get('fix_suggestion') or '—')}</div>"
-            f"</div>"
+            f"<tr>"
+            f"<td><b>{e(a['checkpoint_code'])}</b> {e(a['checkpoint_name'])} {div_badge}</td>"
+            f"<td><span class='tag t-{e(fv_i)}'>{e(disp_v)}</span></td>"
+            f"<td>{e((a.get('policy_basis') or '—')[:90])}</td>"
+            f"<td>{e(sug)}</td>"
+            f"</tr>"
         )
-    issues_html = "".join(issue_boxes) or "<p>本次核验未发现存在问题的检查点。</p>"
+    issues_html = (
+        f"<p style='font-size:11px;color:#475569;'>说明：本表聚焦列出暂未覆盖（完全没有）及核心衔接提示要点（共 {len(priority_gaps)} 项）；"
+        f"其余 {partial_cnt} 项原则覆盖可细化项（基本有）与 {proc_cnt} 项程序性提示不在此展开。</p>"
+        + (
+            "<table><thead><tr><th style='width:25%'>编号与要点</th><th style='width:10%'>现状</th><th style='width:22%'>上位依据</th><th style='width:43%'>修订参考建议</th></tr></thead><tbody>"
+            + "".join(issue_boxes)
+            + "</tbody></table>"
+            if issue_boxes
+            else "<p>现有制度已覆盖全部核心必备要点，无明显缺失项。</p>"
+        )
+    )
 
     full_rows_html = []
     for a in arbs:
@@ -938,28 +984,30 @@ def render_report_html(report_id: int, include_audit_trail: bool = True) -> str:
   <h3>（二）重点问题与整改建议清单（共 {len(issue_arbs)} 项）</h3>
   {issues_html}
 
+  {"" if is_compact else f'''
   <div class="page-break"></div>
-  <h2>四、逐检查点核验明细表（共 {len(arbs)} 项·全称无截断）</h2>
+  <h2>四、逐检查点全量溯源底稿表（共 {len(arbs)} 项）</h2>
   <table>
     <thead>
       <tr>
         <th style="width:9%">编号</th>
-        <th style="width:20%">检查点全称</th>
+        <th style="width:20%">要点全称</th>
         <th style="width:10%">要求性质</th>
-        <th style="width:11%">最终判定</th>
+        <th style="width:11%">覆盖现状</th>
         <th style="width:25%">条款依据与原文摘录</th>
-        <th style="width:25%">核验说明与整改建议</th>
+        <th style="width:25%">说明与修订建议</th>
       </tr>
     </thead>
     <tbody>{''.join(full_rows_html)}</tbody>
   </table>
+  '''}
 
   {audit_section_html}
 </body>
 </html>"""
 
 
-def export_report_pdf(report_id: int, include_audit_trail: bool = True) -> Path:
+def export_report_pdf(report_id: int, include_audit_trail: bool = True, mode: str = "compact") -> Path:
     """Export publication-grade PDF via headless Edge/Chrome, with automatic LibreOffice (soffice) fallback on Linux."""
     ensure_dirs()
     browser_bin = find_browser_binary()
@@ -971,10 +1019,11 @@ def export_report_pdf(report_id: int, include_audit_trail: bool = True) -> Path:
     uni_name = summary.get("university", {}).get("name", "高校")
     ver_code = summary.get("version", {}).get("version_code", "V6.1")
     safe_uni = "".join(ch for ch in uni_name if ch.isalnum() or "\u4e00" <= ch <= "\u9fff")
-    pdf_file = EXPORT_DIR / f"{safe_uni}_制度查漏补缺参考建议_{ver_code}_V{rep['report_version']}_R{report_id}.pdf"
+    mode_tag = "精简版" if mode != "full" else "完整底稿版"
+    pdf_file = EXPORT_DIR / f"{safe_uni}_制度查漏补缺参考建议_{mode_tag}_{ver_code}_V{rep['report_version']}_R{report_id}.pdf"
 
     if browser_bin:
-        html_str = render_report_html(report_id, include_audit_trail=include_audit_trail)
+        html_str = render_report_html(report_id, include_audit_trail=include_audit_trail, mode=mode)
         html_file = EXPORT_DIR / f"_tmp_report_{report_id}.html"
         html_file.write_text(html_str, encoding="utf-8")
         profile_dir = EXPORT_DIR / "_edge_profile"
@@ -1000,7 +1049,7 @@ def export_report_pdf(report_id: int, include_audit_trail: bool = True) -> Path:
         if not pdf_file.exists() or pdf_file.stat().st_size == 0:
             raise RuntimeError(f"PDF 生成失败：{res.stderr[:300]}")
     elif soffice_bin:
-        docx_path = export_report_docx(report_id, include_audit_trail=include_audit_trail)
+        docx_path = export_report_docx(report_id, include_audit_trail=include_audit_trail, mode=mode)
         lo_profile = EXPORT_DIR / "_lo_profile"
         lo_profile.mkdir(parents=True, exist_ok=True)
         cmd = [

@@ -416,27 +416,27 @@ def get_report_detail(report_id: int):
 
 
 @router.get("/reports/{report_id}/preview-html", response_class=HTMLResponse)
-def preview_report_html(report_id: int, include_audit_trail: bool = True, user: dict = Depends(get_current_user)):
+def preview_report_html(report_id: int, include_audit_trail: bool = True, mode: str = "compact", user: dict = Depends(get_current_user)):
     with db_session() as conn:
         rep = row_to_dict(conn.execute("SELECT university_id FROM detection_reports WHERE id = ?", (report_id,)).fetchone())
         if not rep:
             raise HTTPException(status_code=404, detail="报告不存在")
         assert_university_access(user, rep["university_id"])
     try:
-        return HTMLResponse(content=render_report_html(report_id, include_audit_trail=include_audit_trail))
+        return HTMLResponse(content=render_report_html(report_id, include_audit_trail=include_audit_trail, mode=mode))
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.get("/reports/{report_id}/export-docx")
-def download_report_docx(report_id: int, include_audit_trail: bool = True, user: dict = Depends(get_current_user)):
+def download_report_docx(report_id: int, include_audit_trail: bool = True, mode: str = "compact", user: dict = Depends(get_current_user)):
     with db_session() as conn:
         rep = row_to_dict(conn.execute("SELECT university_id FROM detection_reports WHERE id = ?", (report_id,)).fetchone())
         if not rep:
             raise HTTPException(status_code=404, detail="报告不存在")
         assert_university_access(user, rep["university_id"])
     try:
-        path = export_report_docx(report_id, include_audit_trail=include_audit_trail)
+        path = export_report_docx(report_id, include_audit_trail=include_audit_trail, mode=mode)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"导出 Word 失败：{exc}")
     return FileResponse(
@@ -447,14 +447,14 @@ def download_report_docx(report_id: int, include_audit_trail: bool = True, user:
 
 
 @router.get("/reports/{report_id}/export-pdf")
-def download_report_pdf(report_id: int, include_audit_trail: bool = True, user: dict = Depends(get_current_user)):
+def download_report_pdf(report_id: int, include_audit_trail: bool = True, mode: str = "compact", user: dict = Depends(get_current_user)):
     with db_session() as conn:
         rep = row_to_dict(conn.execute("SELECT university_id FROM detection_reports WHERE id = ?", (report_id,)).fetchone())
         if not rep:
             raise HTTPException(status_code=404, detail="报告不存在")
         assert_university_access(user, rep["university_id"])
     try:
-        path = export_report_pdf(report_id, include_audit_trail=include_audit_trail)
+        path = export_report_pdf(report_id, include_audit_trail=include_audit_trail, mode=mode)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"导出 PDF 失败：{exc}")
     return FileResponse(

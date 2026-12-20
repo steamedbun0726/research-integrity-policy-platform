@@ -43,6 +43,7 @@ export default function ReportAuditPage({
   const [dimCode, setDimCode] = useState<string>('')
   const [searchQ, setSearchQ] = useState<string>('')
   const [includeAuditTrail, setIncludeAuditTrail] = useState(true)
+  const [exportMode, setExportMode] = useState<'compact' | 'full'>('compact')
   const [showRuleDetail, setShowRuleDetail] = useState(false)
 
   const [reviewForm, setReviewForm] = useState({
@@ -275,13 +276,22 @@ export default function ReportAuditPage({
             )}
             {latestReport && (
               <>
+                <select
+                  value={exportMode}
+                  onChange={(e) => setExportMode(e.target.value as 'compact' | 'full')}
+                  className="px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 text-xs font-medium"
+                  title="精简版约5页聚焦核心缺口；完整底稿含全量逐条溯源表"
+                >
+                  <option value="compact">精简版(推荐)</option>
+                  <option value="full">完整底稿版</option>
+                </select>
                 <button onClick={() => setPreviewReportId(latestReport.id)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 cursor-pointer">
                   <Eye className="w-3.5 h-3.5" /> 预览
                 </button>
-                <a href={withToken(`/api/detections/reports/${latestReport.id}/export-docx?include_audit_trail=${includeAuditTrail}`)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold">
+                <a href={withToken(`/api/detections/reports/${latestReport.id}/export-docx?include_audit_trail=${includeAuditTrail}&mode=${exportMode}`)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold">
                   <FileDown className="w-3.5 h-3.5" /> Word
                 </a>
-                <a href={withToken(`/api/detections/reports/${latestReport.id}/export-pdf?include_audit_trail=${includeAuditTrail}`)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold">
+                <a href={withToken(`/api/detections/reports/${latestReport.id}/export-pdf?include_audit_trail=${includeAuditTrail}&mode=${exportMode}`)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold">
                   <FileText className="w-3.5 h-3.5" /> PDF
                 </a>
               </>
@@ -488,10 +498,10 @@ export default function ReportAuditPage({
         footer={
           previewReportId && (
             <>
-              <a href={withToken(`/api/detections/reports/${previewReportId}/export-docx?include_audit_trail=${includeAuditTrail}`)} className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold">
+              <a href={withToken(`/api/detections/reports/${previewReportId}/export-docx?include_audit_trail=${includeAuditTrail}&mode=${exportMode}`)} className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold">
                 <FileDown className="w-3.5 h-3.5" /> 下载 Word
               </a>
-              <a href={withToken(`/api/detections/reports/${previewReportId}/export-pdf?include_audit_trail=${includeAuditTrail}`)} className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold">
+              <a href={withToken(`/api/detections/reports/${previewReportId}/export-pdf?include_audit_trail=${includeAuditTrail}&mode=${exportMode}`)} className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold">
                 <FileText className="w-3.5 h-3.5" /> 下载 PDF
               </a>
             </>
@@ -500,7 +510,7 @@ export default function ReportAuditPage({
       >
         {previewReportId && (
           <iframe
-            src={withToken(`/api/detections/reports/${previewReportId}/preview-html?include_audit_trail=${includeAuditTrail}`)}
+            src={withToken(`/api/detections/reports/${previewReportId}/preview-html?include_audit_trail=${includeAuditTrail}&mode=${exportMode}`)}
             className="w-full h-[72vh] border border-slate-200 rounded-lg bg-white"
             title="检测报告预览"
           />
