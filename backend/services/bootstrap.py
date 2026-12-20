@@ -6,6 +6,7 @@ from typing import Any
 from config import SOURCE_DOCS_ROOT, SOURCE_EXCEL_PATH, UPLOAD_DIR, ensure_dirs
 from database import db_session, init_db
 from services.doc_parser import parse_document_file
+from services.enrichment import apply_v21_enrichment
 from services.excel_importer import import_indicator_excel
 from services.security import DEFAULT_INITIAL_PASSWORD, hash_password
 
@@ -343,5 +344,7 @@ def bootstrap_system() -> dict[str, Any]:
                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     pm,
                 )
+
+        summary["v21_enrichment"] = apply_v21_enrichment(conn)
 
     return summary

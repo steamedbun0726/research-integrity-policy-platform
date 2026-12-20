@@ -24,6 +24,12 @@ VERDICT_COLORS = {
     "未落实": ("#DC2626", "#FEF2F2", RGBColor(0xDC, 0x26, 0x26), "FEF2F2"),
     "待验证": ("#475569", "#F1F5F9", RGBColor(0x47, 0x55, 0x69), "F1F5F9"),
 }
+VERDICT_DISPLAY = {
+    "已落实": "有",
+    "部分落实": "基本有",
+    "未落实": "完全没有",
+    "待验证": "程序提示",
+}
 
 
 def _load_report_bundle(report_id: int) -> dict[str, Any]:
@@ -97,24 +103,24 @@ def _render_dimension_chart_png(dimensions: list[dict[str, Any]], out_path: Path
     f_label = _find_cn_font(22, bold=False)
     f_small = _find_cn_font(18, bold=False)
 
-    draw.text((36, 22), "六大维度检查点四态落实分布图（不评分·按检查点项数统计）", fill=(15, 23, 42), font=f_title)
+    draw.text((36, 22), "六大类别要点覆盖完整性分布图（不打分·非评价·按类别呈现）", fill=(15, 23, 42), font=f_title)
 
     # Legend
     legend_items = [
-        ("已落实", (16, 185, 129)),
-        ("部分落实", (245, 158, 11)),
-        ("未落实", (239, 68, 68)),
-        ("待验证", (148, 163, 184)),
+        ("已落实", "有", (16, 185, 129)),
+        ("部分落实", "基本有", (245, 158, 11)),
+        ("未落实", "完全没有", (239, 68, 68)),
+        ("待验证", "程序提示", (148, 163, 184)),
     ]
     lx = 860
-    for name, color in legend_items:
+    for _, disp_name, color in legend_items:
         draw.rounded_rectangle([lx, 30, lx + 20, 50], radius=4, fill=color)
-        draw.text((lx + 28, 28), name, fill=(51, 65, 85), font=f_small)
-        lx += 122
+        draw.text((lx + 28, 28), disp_name, fill=(51, 65, 85), font=f_small)
+        lx += 126
 
     max_total = max((d.get("total", 0) for d in dimensions), default=1) or 1
     bar_left = 340
-    bar_max_w = 910
+    bar_max_w = 880
 
     for idx, d in enumerate(dimensions):
         y = top_pad + idx * row_h
@@ -124,7 +130,7 @@ def _render_dimension_chart_png(dimensions: list[dict[str, Any]], out_path: Path
         total = d.get("total", 0)
         x = bar_left
         bar_h = 34
-        for key, color in legend_items:
+        for key, _, color in legend_items:
             cnt = int(d.get(key, 0))
             if cnt <= 0:
                 continue
@@ -134,8 +140,8 @@ def _render_dimension_chart_png(dimensions: list[dict[str, Any]], out_path: Path
                 draw.text((x + seg_w // 2 - 10, y + 15), str(cnt), fill=(255, 255, 255), font=f_small)
             x += seg_w
 
-        rate = round((int(d.get("已落实", 0)) / total) * 100) if total else 0
-        draw.text((x + 14, y + 14), f"共{total}项（落实{rate}%）", fill=(71, 85, 105), font=f_small)
+        grade = d.get("completeness_grade") or "基本有"
+        draw.text((x + 14, y + 14), f"共{total}项 · {grade}", fill=(30, 58, 138), font=f_small)
 
     draw.rectangle([0, 0, width - 1, height - 1], outline=(226, 232, 240), width=2)
     img.save(str(out_path), format="PNG")
@@ -230,7 +236,7 @@ def _add_page_number_footer(section) -> None:
     footer = section.footer
     p = footer.paragraphs[0]
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    r1 = p.add_run("高校科研诚信与学风建设制度管理平台 · 制度文件合规性检测报告（不评分·不排名）  第 ")
+    r1 = p.add_run("高校科研诚信与学风建设制度管理平台 · 制度查漏补缺参考建议（不打分·非评价）  第 ")
     _style_run(r1, size_pt=8.5, color=RGBColor(0x64, 0x74, 0x8B))
     fld1 = parse_xml(r'<w:fldSimple %s w:instr="PAGE"/>' % nsdecls("w"))
     p._p.append(fld1)
@@ -268,25 +274,25 @@ def export_report_docx(report_id: int, include_audit_trail: bool = True) -> Path
     # Header for inner pages
     hp = sec.header.paragraphs[0]
     hp.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-    hr = hp.add_run(f"{uni_name}科研诚信与学风建设制度文件合规性检测报告（{ver_code}·第{rep['report_version']}版）")
+    hr = hp.add_run(f"{uni_name}科研诚信与学风建设制度查漏补缺参考建议（{ver_code}·第{rep['report_version']}版）")
     _style_run(hr, size_pt=8.5, color=RGBColor(0x64, 0x74, 0x8B))
 
     # ================= COVER PAGE =================
     sp = doc.add_paragraph()
     sp.paragraph_format.space_before = Pt(36)
-    badge = sp.add_run("高校科研诚信与学风建设工作助手系统 · 制度合规性检测报告")
+    badge = sp.add_run("高校科研诚信与学风建设工作助手系统 · 制度修订前查漏补缺参考建议")
     _style_run(badge, size_pt=11, bold=True, color=RGBColor(0x1D, 0x4E, 0xD8))
 
     tp = doc.add_paragraph()
     tp.paragraph_format.space_before = Pt(18)
     tp.paragraph_format.space_after = Pt(10)
-    tr = tp.add_run(f"{uni_name}\n科研诚信与学风建设制度文件合规性检测报告")
+    tr = tp.add_run(f"{uni_name}\n科研诚信与学风建设制度查漏补缺参考建议")
     _style_run(tr, size_pt=22, bold=True, color=RGBColor(0x0F, 0x17, 0x2A))
 
     subp = doc.add_paragraph()
     subp.paragraph_format.space_after = Pt(24)
     subr = subp.add_run(
-        f"依据《检测指标表（{ver_code}）》 · 多模型同规则并行初检 + 仲裁模型汇总结论 + 人工复核留痕"
+        f"对照《检测指标表（{ver_code}）》 · 按类别完整性（全覆盖 / 有 / 基本有 / 完全没有）呈现 · 附兄弟高校参考范例"
     )
     _style_run(subr, size_pt=11, color=RGBColor(0x47, 0x55, 0x69))
 
@@ -299,8 +305,8 @@ def export_report_docx(report_id: int, include_audit_trail: bool = True) -> Path
     _set_table_borders(banner_tbl, color="93C5FD")
     bp = bc.paragraphs[0]
     br = bp.add_run(
-        "声明（去评分化定位）：本报告严格遵循“不评分、不排名、服务高校制度建设”原则，"
-        "逐检查点采用“已落实 / 部分落实 / 未落实 / 待验证”四态判定，所有结论均附条款级依据引用与可落地整改建议，仅供本校制度修订优化参考。"
+        "声明（建议性定位）：本材料严格遵循“不打分、不排名、非考核评价”原则，采用“有就算”务实口径与"
+        "“全覆盖 / 有 / 基本有 / 完全没有”类别完整性分级，旨在帮助高校在制度修订前查漏补缺、厘清边界灰色地带并借鉴优秀高校条款范例。"
     )
     _style_run(br, size_pt=9.5, bold=True, color=RGBColor(0x1E, 0x3A, 0x8A))
 
@@ -383,24 +389,24 @@ def export_report_docx(report_id: int, include_audit_trail: bool = True) -> Path
             _style_run(cell.paragraphs[0].add_run(val), size_pt=9)
 
     # ================= SECTION 2: OVERALL & DIMENSIONS =================
-    _add_heading_bar(doc, "二、总体结论与六维度落实全景")
+    _add_heading_bar(doc, "二、总体覆盖概况与六大类别完整性")
     _add_body(doc, narrative.get("overall_summary", ""))
 
     # KPI Summary table
     ktbl = doc.add_table(rows=2, cols=6)
     ktbl.alignment = WD_TABLE_ALIGNMENT.CENTER
     _set_table_borders(ktbl)
-    k_headers = ["核验检查点总数", "已落实", "部分落实", "未落实", "待验证（运行类）", "高风险红线提示"]
+    k_headers = ["总体完整性档位", "已有条款（有）", "可细化（基本有）", "暂未覆盖（完全没有）", "程序性参考提示", "上位衔接重点提示"]
     k_vals = [
-        f"{summary.get('total_checkpoints', 0)} 项",
-        f"{vc.get('已落实', 0)} 项（{summary.get('implemented_rate', 0)}%）",
+        f"{summary.get('overall_completeness_grade', '基本有')}",
+        f"{vc.get('已落实', 0)} 项",
         f"{vc.get('部分落实', 0)} 项",
         f"{vc.get('未落实', 0)} 项",
         f"{vc.get('待验证', 0)} 项",
         f"{summary.get('high_risk_count', 0)} 项",
     ]
     k_colors = [
-        RGBColor(0x0F, 0x17, 0x2A),
+        RGBColor(0x1E, 0x3A, 0x8A),
         RGBColor(0x05, 0x96, 0x69),
         RGBColor(0xD9, 0x77, 0x06),
         RGBColor(0xDC, 0x26, 0x26),
@@ -432,7 +438,7 @@ def export_report_docx(report_id: int, include_audit_trail: bool = True) -> Path
     dim_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
     _set_table_borders(dim_tbl)
     _repeat_header_row(dim_tbl.rows[0])
-    d_headers = ["维度", "总计", "已落实", "部分落实", "未落实", "待验证", "落实率"]
+    d_headers = ["制度类别", "总计", "有", "基本有", "完全没有", "程序提示", "类别完整性"]
     for j, h in enumerate(d_headers):
         cell = dim_tbl.rows[0].cells[j]
         _set_cell_shading(cell, "1E3A8A")
@@ -443,21 +449,43 @@ def export_report_docx(report_id: int, include_audit_trail: bool = True) -> Path
         _prevent_row_split(row)
         tot = d.get("total", 0)
         ok = d.get("已落实", 0)
-        rate = f"{round((ok / tot) * 100, 1)}%" if tot else "0%"
-        vals = [d.get("dim_name", ""), str(tot), str(ok), str(d.get("部分落实", 0)), str(d.get("未落实", 0)), str(d.get("待验证", 0)), rate]
+        grade = d.get("completeness_grade") or "基本有"
+        vals = [d.get("dim_name", ""), str(tot), str(ok), str(d.get("部分落实", 0)), str(d.get("未落实", 0)), str(d.get("待验证", 0)), grade]
         for j, val in enumerate(vals):
             cell = row.cells[j]
             _set_cell_margins(cell, top=55, bottom=55, left=70, right=70)
             if i % 2 == 0:
                 _set_cell_shading(cell, "F8FAFC")
-            _style_run(cell.paragraphs[0].add_run(val), size_pt=9)
+            _style_run(cell.paragraphs[0].add_run(val), size_pt=9, bold=(j == 6))
 
     # Key achievements
     achievements = narrative.get("key_achievements") or []
     if achievements:
-        _add_subheading(doc, "（一）各维度主要成效")
+        _add_subheading(doc, "（一）各类别已覆盖亮点")
         for line in achievements:
             _add_body(doc, str(line), space_after=4, bold_prefix="▪ ")
+
+    # Boundary & Grey Zone + Severity Tier Advice
+    if narrative.get("boundary_and_grey_zone_advice"):
+        _add_subheading(doc, "（二）科研诚信与学术不端交集及“灰色不管地带”补漏建议")
+        _add_body(doc, str(narrative["boundary_and_grey_zone_advice"]))
+    if narrative.get("severity_tier_advice"):
+        _add_subheading(doc, "（三）一般失信与严重失信分层分类处理建议")
+        _add_body(doc, str(narrative["severity_tier_advice"]))
+
+    # Benchmark "好作业" Examples
+    benches_by_dim = summary.get("benchmarks_by_dim") or {}
+    flat_benches = [b for blist in benches_by_dim.values() for b in blist[:1]]
+    if flat_benches:
+        _add_subheading(doc, "（四）兄弟高校优秀条款参考范例（修订借鉴）")
+        for b in flat_benches[:6]:
+            _add_body(
+                doc,
+                f"【{b.get('source_university')} · 《{b.get('source_doc_title')}》{b.get('clause_no') or ''}】"
+                f"{(b.get('clause_text') or '')[:220]}……（借鉴点：{b.get('highlight_note') or ''}）",
+                space_after=4,
+                bold_prefix=f"★ {b.get('topic_title')}：",
+            )
 
     # ================= SECTION 3: HIGH RISK & REMEDIATION =================
     _add_heading_bar(doc, "三、高风险瑕疵剖析与分级整改路线图")
@@ -614,7 +642,7 @@ def export_report_docx(report_id: int, include_audit_trail: bool = True) -> Path
                     _style_run(cell.paragraphs[0].add_run(val), size_pt=8.2, bold=(j == 0))
 
     safe_uni = "".join(ch for ch in uni_name if ch.isalnum() or "\u4e00" <= ch <= "\u9fff")
-    out_file = EXPORT_DIR / f"{safe_uni}_合规性检测报告_{ver_code}_V{rep['report_version']}_R{report_id}.docx"
+    out_file = EXPORT_DIR / f"{safe_uni}_制度查漏补缺参考建议_{ver_code}_V{rep['report_version']}_R{report_id}.docx"
     doc.save(str(out_file))
 
     with db_session() as conn:
@@ -631,17 +659,17 @@ def _render_dimension_svg(dimensions: list[dict[str, Any]]) -> str:
     max_tot = max((d.get("total", 0) for d in dimensions), default=1) or 1
     bar_x = 185
     bar_w = 455
-    colors = [("已落实", "#10B981"), ("部分落实", "#F59E0B"), ("未落实", "#EF4444"), ("待验证", "#94A3B8")]
+    colors = [("已落实", "有", "#10B981"), ("部分落实", "基本有", "#F59E0B"), ("未落实", "完全没有", "#EF4444"), ("待验证", "程序提示", "#94A3B8")]
 
     svg_parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="100%" style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;">',
-        '<text x="16" y="22" font-size="13" font-weight="700" fill="#0f172a">六大维度检查点四态分布图</text>',
+        '<text x="16" y="22" font-size="13" font-weight="700" fill="#0f172a">六大类别要点覆盖完整性分布图（不打分·非评价）</text>',
     ]
-    lx = 460
-    for name, color in colors:
+    lx = 445
+    for _, disp_name, color in colors:
         svg_parts.append(f'<rect x="{lx}" y="11" width="11" height="11" rx="2" fill="{color}"/>')
-        svg_parts.append(f'<text x="{lx + 15}" y="21" font-size="11" fill="#334155">{name}</text>')
-        lx += 72
+        svg_parts.append(f'<text x="{lx + 15}" y="21" font-size="11" fill="#334155">{disp_name}</text>')
+        lx += 76
 
     for idx, d in enumerate(dimensions):
         y = top_pad + idx * row_h
@@ -649,7 +677,7 @@ def _render_dimension_svg(dimensions: list[dict[str, Any]]) -> str:
         svg_parts.append(f'<text x="16" y="{y + 18}" font-size="11.5" fill="#1e293b">{lbl}</text>')
         x = bar_x
         tot = d.get("total", 0)
-        for key, color in colors:
+        for key, _, color in colors:
             cnt = int(d.get(key, 0))
             if cnt <= 0:
                 continue
@@ -658,9 +686,8 @@ def _render_dimension_svg(dimensions: list[dict[str, Any]]) -> str:
             if w >= 20:
                 svg_parts.append(f'<text x="{x + w / 2}" y="{y + 19}" text-anchor="middle" font-size="10" fill="#fff" font-weight="600">{cnt}</text>')
             x += w
-        ok = int(d.get("已落实", 0))
-        rate = round((ok / tot) * 100) if tot else 0
-        svg_parts.append(f'<text x="{x + 8}" y="{y + 19}" font-size="10.5" fill="#475569">共{tot}项({rate}%)</text>')
+        grade = html.escape(d.get("completeness_grade") or "基本有")
+        svg_parts.append(f'<text x="{x + 8}" y="{y + 19}" font-size="10.5" font-weight="700" fill="#1e3a8a">共{tot}项·{grade}</text>')
 
     svg_parts.append("</svg>")
     return "".join(svg_parts)
@@ -697,7 +724,7 @@ def render_report_html(report_id: int, include_audit_trail: bool = True) -> str:
         f"<td style='color:#d97706;font-weight:600'>{d.get('部分落实', 0)}</td>"
         f"<td style='color:#dc2626;font-weight:600'>{d.get('未落实', 0)}</td>"
         f"<td style='color:#475569;font-weight:600'>{d.get('待验证', 0)}</td>"
-        f"<td>{round((d.get('已落实', 0) / d['total']) * 100, 1) if d.get('total') else 0}%</td></tr>"
+        f"<td style='color:#1e3a8a;font-weight:700'>{e(d.get('completeness_grade') or '基本有')}</td></tr>"
         for d in summary.get("dimensions", [])
     )
 
@@ -894,14 +921,17 @@ def render_report_html(report_id: int, include_audit_trail: bool = True) -> str:
   <div style="margin:10px 0;">{_render_dimension_svg(summary.get('dimensions', []))}</div>
 
   <table>
-    <thead><tr><th>维度</th><th>总计</th><th>已落实</th><th>部分落实</th><th>未落实</th><th>待验证</th><th>落实率</th></tr></thead>
+    <thead><tr><th>制度类别</th><th>总计</th><th>有</th><th>基本有</th><th>完全没有</th><th>程序提示</th><th>类别完整性</th></tr></thead>
     <tbody>{dim_rows_html}</tbody>
   </table>
 
-  <h3>（一）各维度主要成效</h3>
+  <h3>（一）各类别已覆盖亮点</h3>
   <ul>{ach_html}</ul>
 
-  <h2>三、高风险瑕疵剖析与分级整改路线图</h2>
+  {f"<h3>（二）科研诚信与学术不端交集及灰色地带补漏建议</h3><p>{e(narrative.get('boundary_and_grey_zone_advice') or '')}</p>" if narrative.get('boundary_and_grey_zone_advice') else ""}
+  {f"<h3>（三）一般失信与严重失信分层分类处理建议</h3><p>{e(narrative.get('severity_tier_advice') or '')}</p>" if narrative.get('severity_tier_advice') else ""}
+
+  <h2>三、修订前查漏补缺建议与推进路线</h2>
   <p>{e(narrative.get('high_risk_analysis') or '')}</p>
   <h3>（一）分阶段整改推进路线图</h3>
   {roadmap_html}
@@ -941,7 +971,7 @@ def export_report_pdf(report_id: int, include_audit_trail: bool = True) -> Path:
     uni_name = summary.get("university", {}).get("name", "高校")
     ver_code = summary.get("version", {}).get("version_code", "V6.1")
     safe_uni = "".join(ch for ch in uni_name if ch.isalnum() or "\u4e00" <= ch <= "\u9fff")
-    pdf_file = EXPORT_DIR / f"{safe_uni}_合规性检测报告_{ver_code}_V{rep['report_version']}_R{report_id}.pdf"
+    pdf_file = EXPORT_DIR / f"{safe_uni}_制度查漏补缺参考建议_{ver_code}_V{rep['report_version']}_R{report_id}.pdf"
 
     if browser_bin:
         html_str = render_report_html(report_id, include_audit_trail=include_audit_trail)

@@ -30,6 +30,7 @@ class LaunchDetectionRequest(BaseModel):
     arbiter_model_id: int | None = None
     reporter_model_id: int | None = None
     auto_generate_report: bool = True
+    skip_procedural: bool = True
 
 
 class HumanReviewRequest(BaseModel):
@@ -122,7 +123,9 @@ async def launch_detection_run(body: LaunchDetectionRequest, user: dict = Depend
         # Select checkpoints by scope
         cp_sql = "SELECT checkpoint_code FROM checkpoints WHERE version_id = ?"
         cp_params: list = [ver["id"]]
-        if body.scope_type == "rigid":
+        if body.scope_type == "core":
+            cp_sql += " AND importance_level = '核心必备'"
+        elif body.scope_type == "rigid":
             cp_sql += " AND requirement_type IN ('必须落实', '明令禁止')"
         elif body.scope_type == "dimension" and body.scope_value:
             q_d = ",".join("?" for _ in body.scope_value)
@@ -132,6 +135,8 @@ async def launch_detection_run(body: LaunchDetectionRequest, user: dict = Depend
             q_c = ",".join("?" for _ in body.scope_value)
             cp_sql += f" AND checkpoint_code IN ({q_c})"
             cp_params.extend(body.scope_value)
+        if body.skip_procedural and body.scope_type != "custom":
+            cp_sql += " AND COALESCE(is_procedural, 0) = 0"
         cp_sql += " ORDER BY sort_order"
         cp_codes = [r["checkpoint_code"] for r in conn.execute(cp_sql, cp_params).fetchall()]
         if not cp_codes:

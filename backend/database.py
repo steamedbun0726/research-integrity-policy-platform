@@ -409,11 +409,39 @@ CREATE TABLE IF NOT EXISTS activity_logs (
     created_at TEXT DEFAULT (datetime('now', 'localtime'))
 );
 
+CREATE TABLE IF NOT EXISTS benchmark_clauses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    dim_code TEXT NOT NULL,
+    dim_name TEXT NOT NULL,
+    indicator_code TEXT DEFAULT '',
+    topic_title TEXT NOT NULL,
+    source_university TEXT NOT NULL,
+    source_doc_title TEXT NOT NULL,
+    clause_no TEXT DEFAULT '',
+    clause_text TEXT NOT NULL,
+    highlight_note TEXT DEFAULT '',
+    domain_tag TEXT DEFAULT '通用基础',
+    created_at TEXT DEFAULT (datetime('now', 'localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS checklist_mappings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    university_id INTEGER NOT NULL REFERENCES universities(id) ON DELETE CASCADE,
+    indicator_code TEXT NOT NULL,
+    status TEXT DEFAULT '待收集',
+    document_ids_json TEXT DEFAULT '[]',
+    note TEXT DEFAULT '',
+    updated_at TEXT DEFAULT (datetime('now', 'localtime')),
+    UNIQUE(university_id, indicator_code)
+);
+
 CREATE INDEX IF NOT EXISTS idx_cp_version ON checkpoints(version_id, dim_code);
 CREATE INDEX IF NOT EXISTS idx_docs_uni ON documents(university_id, effective_status);
 CREATE INDEX IF NOT EXISTS idx_clauses_doc ON document_clauses(document_id);
 CREATE INDEX IF NOT EXISTS idx_eval_run ON checkpoint_evaluations(run_id, checkpoint_code);
 CREATE INDEX IF NOT EXISTS idx_arb_run ON checkpoint_arbitrations(run_id, checkpoint_code);
+CREATE INDEX IF NOT EXISTS idx_bench_dim ON benchmark_clauses(dim_code, indicator_code);
+CREATE INDEX IF NOT EXISTS idx_chkmap_uni ON checklist_mappings(university_id, indicator_code);
 """
 
 
@@ -441,3 +469,18 @@ def init_db() -> None:
         ]:
             if col not in ucols:
                 conn.execute(ddl)
+
+        cpcols = {r["name"] for r in conn.execute("PRAGMA table_info(checkpoints)").fetchall()}
+        for col, ddl in [
+            ("importance_level", "ALTER TABLE checkpoints ADD COLUMN importance_level TEXT DEFAULT '核心必备'"),
+            ("is_procedural", "ALTER TABLE checkpoints ADD COLUMN is_procedural INTEGER DEFAULT 0"),
+            ("boundary_domain", "ALTER TABLE checkpoints ADD COLUMN boundary_domain TEXT DEFAULT '通用基础'"),
+            ("severity_scope", "ALTER TABLE checkpoints ADD COLUMN severity_scope TEXT DEFAULT '不区分'"),
+            ("checklist_item", "ALTER TABLE checkpoints ADD COLUMN checklist_item TEXT DEFAULT ''"),
+        ]:
+            if col not in cpcols:
+                conn.execute(ddl)
+
+        rcols = {r["name"] for r in conn.execute("PRAGMA table_info(detection_runs)").fetchall()}
+        if "skip_procedural" not in rcols:
+            conn.execute("ALTER TABLE detection_runs ADD COLUMN skip_procedural INTEGER DEFAULT 1")

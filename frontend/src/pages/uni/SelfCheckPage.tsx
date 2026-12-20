@@ -32,10 +32,11 @@ export default function SelfCheckPage({ universityId, user, onOpenAudit, onNavig
   const [selectedEvalIds, setSelectedEvalIds] = useState<number[]>([])
   const [arbiterId, setArbiterId] = useState<number | ''>('')
   const [reporterId, setReporterId] = useState<number | ''>('')
-  const [scopeType, setScopeType] = useState<'all' | 'rigid' | 'dimension' | 'custom'>('all')
+  const [scopeType, setScopeType] = useState<'all' | 'core' | 'rigid' | 'dimension' | 'custom'>('all')
   const [selectedDims, setSelectedDims] = useState<string[]>(['A'])
   const [customCodes, setCustomCodes] = useState<string>('')
   const [matterType, setMatterType] = useState('两者均涉及')
+  const [skipProcedural, setSkipProcedural] = useState(true)
   const [autoReport, setAutoReport] = useState(true)
   const [launching, setLaunching] = useState(false)
 
@@ -121,6 +122,7 @@ export default function SelfCheckPage({ universityId, user, onOpenAudit, onNavig
         arbiter_model_id: arbiterId || null,
         reporter_model_id: reporterId || null,
         auto_generate_report: autoReport,
+        skip_procedural: skipProcedural,
       })
       onToast(`已启动检测任务 #${res.run_id}（${res.total_checkpoints} 项检查点）`)
       loadAll()
@@ -254,7 +256,7 @@ export default function SelfCheckPage({ universityId, user, onOpenAudit, onNavig
                   className="inline-flex items-center gap-1.5 text-slate-500 hover:text-blue-600 font-medium cursor-pointer"
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5" />
-                  高级设置（当前：{scopeType === 'all' ? '全量166项' : scopeType === 'rigid' ? '仅刚性' : scopeType === 'dimension' ? `维度 ${selectedDims.join('/')}` : '自定义'}）
+                  高级设置（{scopeType === 'all' ? (skipProcedural ? '全部实体要点' : '全量166项') : scopeType === 'core' ? '核心必备' : scopeType === 'rigid' ? '仅刚性' : scopeType === 'dimension' ? `维度 ${selectedDims.join('/')}` : '自定义'} · {skipProcedural ? '跳过纯程序项' : '含程序项'}）
                   {showAdvanced ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                 </button>
 
@@ -262,11 +264,12 @@ export default function SelfCheckPage({ universityId, user, onOpenAudit, onNavig
                   <div className="mt-2.5 p-2.5 rounded-lg bg-slate-50 border border-slate-200 space-y-2.5">
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="block text-slate-600 mb-1">检测范围</label>
+                        <label className="block text-slate-600 mb-1">对照范围</label>
                         <select value={scopeType} onChange={(e) => setScopeType(e.target.value as any)} className="w-full rounded border border-slate-300 px-2 py-1 bg-white">
-                          <option value="all">全量 166 项</option>
-                          <option value="rigid">仅刚性项（135项）</option>
-                          <option value="dimension">按维度抽检/试跑</option>
+                          <option value="all">全部要点（推荐）</option>
+                          <option value="core">仅核心必备要点</option>
+                          <option value="rigid">仅刚性项</option>
+                          <option value="dimension">按类别抽检/试跑</option>
                           <option value="custom">指定检查点编号</option>
                         </select>
                       </div>
@@ -279,6 +282,16 @@ export default function SelfCheckPage({ universityId, user, onOpenAudit, onNavig
                         </select>
                       </div>
                     </div>
+
+                    <label className="flex items-center gap-2 text-slate-700 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={skipProcedural}
+                        onChange={(e) => setSkipProcedural(e.target.checked)}
+                        className="accent-blue-600"
+                      />
+                      <span>剥离纯程序性/形式报审项（仅作提示，不作为制度缺失项约束）</span>
+                    </label>
 
                     {scopeType === 'dimension' && (
                       <div className="flex flex-wrap gap-1.5">

@@ -4,19 +4,36 @@ import { ShieldCheck, X } from 'lucide-react'
 
 export function VerdictBadge({ verdict }: { verdict?: string }) {
   const v = verdict || '待核验'
-  const styles: Record<string, string> = {
-    已落实: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    部分落实: 'bg-amber-50 text-amber-700 border-amber-200',
-    未落实: 'bg-rose-50 text-rose-700 border-rose-200',
-    待验证: 'bg-slate-100 text-slate-700 border-slate-300',
+  const labelMap: Record<string, string> = {
+    已落实: '有',
+    部分落实: '基本有',
+    未落实: '完全没有',
+    待验证: '程序提示',
+    全覆盖: '全覆盖',
+    有: '有',
+    基本有: '基本有',
+    完全没有: '完全没有',
+    程序提示: '程序提示',
   }
+  const styles: Record<string, string> = {
+    全覆盖: 'bg-emerald-600 text-white border-emerald-600',
+    已落实: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    有: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    部分落实: 'bg-amber-50 text-amber-700 border-amber-200',
+    基本有: 'bg-amber-50 text-amber-700 border-amber-200',
+    未落实: 'bg-rose-50 text-rose-700 border-rose-200',
+    完全没有: 'bg-rose-50 text-rose-700 border-rose-200',
+    待验证: 'bg-slate-100 text-slate-600 border-slate-300',
+    程序提示: 'bg-slate-100 text-slate-600 border-slate-300',
+  }
+  const display = labelMap[v] || v
   return (
     <span
       className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold border ${
         styles[v] || 'bg-slate-50 text-slate-500 border-slate-200'
       }`}
     >
-      {v}
+      {display}
     </span>
   )
 }
@@ -46,7 +63,7 @@ export function PrincipleBanner({ compact = false }: { compact?: boolean }) {
     >
       <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0" />
       <span>
-        <b>去评分化服务定位：</b>本系统<b>不对高校评分、不排名</b>，采用“已落实 / 部分落实 / 未落实 / 待验证”四态判定；所有数据与统计均源自真实制度文件与实测检测结果，零捏造指标。
+        <b>建议性服务定位：</b>本系统<b>不打分、不排名、非考核评价</b>，采用“有就算”务实口径与按类别完整性分级（全覆盖 / 有 / 基本有 / 完全没有），助力高校在修订制度前查漏补缺、厘清边界并借鉴兄弟高校优秀条款范例。
       </span>
     </div>
   )

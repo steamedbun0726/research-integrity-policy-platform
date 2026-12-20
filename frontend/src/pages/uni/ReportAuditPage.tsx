@@ -9,6 +9,8 @@ import {
   CheckCheck,
   ChevronDown,
   ChevronUp,
+  Sparkles,
+  Copy,
 } from 'lucide-react'
 import { api, withToken } from '../../api/client'
 import { CheckpointArbitration, DetectionRun, UserAccount } from '../../types'
@@ -54,6 +56,7 @@ export default function ReportAuditPage({
   const [savingReview, setSavingReview] = useState(false)
   const [generatingReport, setGeneratingReport] = useState(false)
   const [previewReportId, setPreviewReportId] = useState<number | null>(null)
+  const [showAdviceModal, setShowAdviceModal] = useState(false)
 
   const isReadOnly = user.role === 'uni_leader'
 
@@ -233,16 +236,24 @@ export default function ReportAuditPage({
             </select>
             {summary && (
               <div className="hidden lg:flex items-center gap-2 text-[11px] text-slate-600 pl-2 border-l border-slate-200">
-                <span>落实 <b className="text-emerald-600">{summary.verdict_counts['已落实'] || 0}</b></span>
-                <span>部分 <b className="text-amber-600">{summary.verdict_counts['部分落实'] || 0}</b></span>
-                <span>未落实 <b className="text-rose-600">{summary.verdict_counts['未落实'] || 0}</b></span>
-                <span>待验证 <b>{summary.verdict_counts['待验证'] || 0}</b></span>
-                <span>一致率 <b className="text-purple-700">{summary.consistency_rate}%</b></span>
+                <VerdictBadge verdict={summary.overall_completeness_grade || '基本有'} />
+                <span>有 <b className="text-emerald-600">{summary.verdict_counts['已落实'] || 0}</b></span>
+                <span>基本有 <b className="text-amber-600">{summary.verdict_counts['部分落实'] || 0}</b></span>
+                <span>完全没有 <b className="text-rose-600">{summary.verdict_counts['未落实'] || 0}</b></span>
+                <span>程序提示 <b>{summary.verdict_counts['待验证'] || 0}</b></span>
               </div>
             )}
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            {summary && (
+              <button
+                onClick={() => setShowAdviceModal(true)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" /> 完整性与好作业范例
+              </button>
+            )}
             {!isReadOnly && (
               <>
                 <button onClick={batchConfirmConsistent} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 cursor-pointer">
@@ -493,6 +504,79 @@ export default function ReportAuditPage({
             className="w-full h-[72vh] border border-slate-200 rounded-lg bg-white"
             title="检测报告预览"
           />
+        )}
+      </Modal>
+
+      {/* Category Completeness + Grey Zone + Good Homework Benchmarks Modal */}
+      <Modal open={showAdviceModal} title="按类别完整性、边界灰色地带建议与兄弟高校好作业范例" onClose={() => setShowAdviceModal(false)} wide>
+        {summary && (
+          <div className="space-y-4 text-xs">
+            <div>
+              <div className="font-bold text-slate-800 mb-2">一、六大制度类别完整性（全覆盖 / 有 / 基本有 / 完全没有）</div>
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                {(summary.dimensions || []).map((d: any) => (
+                  <div key={d.dim_code} className="p-2.5 rounded-lg border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-800 truncate">{d.dim_name}</div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        有 {d['已落实'] || 0} · 基本有 {d['部分落实'] || 0} · 无 {d['未落实'] || 0}
+                      </div>
+                    </div>
+                    <VerdictBadge verdict={d.completeness_grade || '基本有'} />
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="p-3 rounded-lg border border-purple-200 bg-purple-50/50 space-y-1">
+                <div className="font-bold text-purple-900">二、科研诚信 vs 学术不端（交集与灰色地带建议）</div>
+                <p className="text-slate-700 leading-relaxed">
+                  {latestReport?.narrative?.boundary_and_grey_zone_advice ||
+                    '建议在修订制度时明晰学术不端（40号令/3号文）与科研失信（221号文）的程序衔接，并对署名争议、原始数据归属、跨单位合作、AI辅助科研等灰色地带补充兜底条款。'}
+                </p>
+              </div>
+              <div className="p-3 rounded-lg border border-amber-200 bg-amber-50/50 space-y-1">
+                <div className="font-bold text-amber-900">三、一般失信 vs 严重失信分层处理建议</div>
+                <p className="text-slate-700 leading-relaxed">
+                  {latestReport?.narrative?.severity_tier_advice ||
+                    '建议清晰区分一般失信（谈话提醒、批评教育、责令改正）与严重失信（记入严重失信数据库、10个工作日报送、年限限制与联合惩戒），做到宽严相济。'}
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <div className="font-bold text-slate-800 mb-2">四、兄弟高校优秀条款参考范例（好作业借鉴 · 一键复制）</div>
+              <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                {Object.values(summary.benchmarks_by_dim || {})
+                  .flat()
+                  .slice(0, 12)
+                  .map((b: any) => (
+                    <div key={b.id} className="p-3 rounded-lg border border-slate-200 bg-white space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="font-semibold text-slate-900">
+                          [{b.dim_code}] {b.topic_title}
+                        </div>
+                        <button
+                          onClick={() => {
+                            navigator.clipboard?.writeText(b.clause_text || '')
+                            onToast('已复制优秀条款原文到剪贴板')
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 cursor-pointer shrink-0"
+                        >
+                          <Copy className="w-3 h-3" /> 复制参考
+                        </button>
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        来源：{b.source_university} · 《{b.source_doc_title}》 {b.clause_no}
+                      </div>
+                      <div className="text-slate-700 bg-slate-50 p-2 rounded border border-slate-100 leading-relaxed">{b.clause_text}</div>
+                      {b.highlight_note && <div className="text-[11px] text-emerald-700">借鉴点：{b.highlight_note}</div>}
+                    </div>
+                  ))}
+              </div>
+            </div>
+          </div>
         )}
       </Modal>
     </div>

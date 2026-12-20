@@ -20,11 +20,13 @@ import {
   Users,
   KeyRound,
   HelpCircle,
+  ClipboardList,
 } from 'lucide-react'
 import { api, getAuthToken, setAuthToken, setUnauthorizedHandler } from './api/client'
 import { ROLE_LABELS, UserAccount } from './types'
 import LoginPage from './pages/LoginPage'
 import UniDashboard from './pages/uni/UniDashboard'
+import PolicyChecklistPage from './pages/uni/PolicyChecklistPage'
 import CompilationPage from './pages/uni/CompilationPage'
 import SelfCheckPage from './pages/uni/SelfCheckPage'
 import ReportAuditPage from './pages/uni/ReportAuditPage'
@@ -131,11 +133,12 @@ export default function App() {
   const uniMenu = [
     { group: '助手工作台', items: [{ id: 'home', label: '工作台', icon: Home }] },
     {
-      group: '制度与多模型检测',
+      group: '制度与查漏补缺',
       items: [
+        { id: 'collect', label: '要点收集清单', icon: ClipboardList },
         { id: 'compile', label: '制度汇编', icon: BookOpen },
         { id: 'selfcheck', label: '自我检测', icon: Search },
-        { id: 'audit', label: '检测报告审核', icon: Scale },
+        { id: 'audit', label: '参考建议与审核', icon: Scale },
         { id: 'models', label: '大模型配置 (Key)', icon: Cpu },
       ],
     },
@@ -149,9 +152,9 @@ export default function App() {
       ],
     },
     {
-      group: '知识与日常管理',
+      group: '知识与范例管理',
       items: [
-        { id: 'policy', label: '上位政策', icon: Landmark },
+        { id: 'policy', label: '政策与好作业范例', icon: Landmark },
         { id: 'office', label: '办公小助手', icon: Briefcase },
         ...(currentUser.role === 'uni_specialist' ? [{ id: 'accounts', label: '本校账号管理', icon: Users }] : []),
       ],
@@ -273,6 +276,7 @@ export default function App() {
           ) : currentUser.university_id ? (
             <>
               {page === 'home' && <UniDashboard universityId={currentUser.university_id} user={currentUser} onNavigate={setPage} onToast={showToast} />}
+              {page === 'collect' && <PolicyChecklistPage universityId={currentUser.university_id} user={currentUser} onNavigate={setPage} onToast={showToast} />}
               {page === 'compile' && <CompilationPage universityId={currentUser.university_id} user={currentUser} onToast={showToast} />}
               {page === 'selfcheck' && (
                 <SelfCheckPage
