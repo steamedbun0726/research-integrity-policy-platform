@@ -1,6 +1,7 @@
 import html
 import json
 import os
+import re
 import shutil
 import subprocess
 from datetime import datetime
@@ -257,6 +258,25 @@ def _add_page_number_footer(section) -> None:
     _style_run(r3, size_pt=8.5, color=RGBColor(0x64, 0x74, 0x8B))
 
 
+def _clean_clause_snippet(text: str, max_len: int = 240) -> str:
+    """Clean PDF hard line-breaks, stray page numbers (e.g. '- 4 -'), and trim at sentence boundary."""
+    if not text:
+        return ""
+    # Strip standalone page numbers like "- 4 -" or "— 12 —"
+    s = re.sub(r"(?m)^\s*[-—–]\s*\d+\s*[-—–]\s*$", "", text)
+    # Collapse all hard line breaks and redundant whitespace from PDF extraction
+    s = re.sub(r"[\r\n]+", "", s)
+    s = re.sub(r"\s{2,}", " ", s).strip()
+    if len(s) <= max_len:
+        return s
+    cut = s[:max_len]
+    # Prefer ending cleanly at the last Chinese period or semicolon
+    last_end = max(cut.rfind("。"), cut.rfind("；"))
+    if last_end >= max_len // 2:
+        return cut[: last_end + 1]
+    return cut.rstrip("，、：:") + "……"
+
+
 def _select_priority_gaps(arbs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Select truly critical gaps (完全没有 / 高风险核心必备) instead of dumping 100+ partial/procedural items."""
     missing = [a for a in arbs if (a.get("final_verdict") or a.get("arbiter_verdict")) == "未落实"]
@@ -511,11 +531,12 @@ def export_report_docx(report_id: int, include_audit_trail: bool = True, mode: s
     if flat_benches:
         _add_subheading(doc, "（四）兄弟高校优秀条款参考范例（修订借鉴）")
         for b in flat_benches[:6]:
+            clean_txt = _clean_clause_snippet(b.get("clause_text") or "", max_len=240)
             _add_body(
                 doc,
                 f"【{b.get('source_university')} · 《{b.get('source_doc_title')}》{b.get('clause_no') or ''}】"
-                f"{(b.get('clause_text') or '')[:220]}……（借鉴点：{b.get('highlight_note') or ''}）",
-                space_after=4,
+                f"{clean_txt}（借鉴点：{b.get('highlight_note') or ''}）",
+                space_after=6,
                 bold_prefix=f"★ {b.get('topic_title')}：",
             )
 
