@@ -443,6 +443,7 @@ def download_report_docx(report_id: int, include_audit_trail: bool = True, mode:
         path=str(path),
         filename=path.name,
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Cache-Control": "no-store"},
     )
 
 
@@ -461,6 +462,7 @@ def download_report_pdf(report_id: int, include_audit_trail: bool = True, mode: 
         path=str(path),
         filename=path.name,
         media_type="application/pdf",
+        headers={"Cache-Control": "no-store"},
     )
 
 

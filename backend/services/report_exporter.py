@@ -262,8 +262,8 @@ def _clean_clause_snippet(text: str, max_len: int = 240) -> str:
     """Clean PDF hard line-breaks, stray page numbers (e.g. '- 4 -'), and trim at sentence boundary."""
     if not text:
         return ""
-    # Strip standalone page numbers like "- 4 -" or "— 12 —"
-    s = re.sub(r"(?m)^\s*[-—–]\s*\d+\s*[-—–]\s*$", "", text)
+    # Strip standalone or inline PDF page numbers like "- 4 -", "－4－", "— 12 —"
+    s = re.sub(r"[-—–－]\s*\d+\s*[-—–－]", "", text)
     # Collapse all hard line breaks and redundant whitespace from PDF extraction
     s = re.sub(r"[\r\n]+", "", s)
     s = re.sub(r"\s{2,}", " ", s).strip()
