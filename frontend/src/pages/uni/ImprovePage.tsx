@@ -32,8 +32,8 @@ export default function ImprovePage({ universityId, onToast }: { universityId: n
           xAxis: { type: 'category', data: finishedRuns.map((r) => `第#${r.id}轮`) },
           yAxis: { type: 'value' },
           series: [
-            { name: '已落实', type: 'line', smooth: true, data: finishedRuns.map((r) => r.quick_stats?.ok_cnt || 0), itemStyle: { color: '#10b981' } },
-            { name: '未落实+部分落实', type: 'line', smooth: true, data: finishedRuns.map((r) => (r.quick_stats?.no_cnt || 0) + (r.quick_stats?.part_cnt || 0)), itemStyle: { color: '#ef4444' } },
+            { name: '有（已覆盖）', type: 'line', smooth: true, data: finishedRuns.map((r) => r.quick_stats?.ok_cnt || 0), itemStyle: { color: '#10b981' } },
+            { name: '待补充（完全没有+基本有）', type: 'line', smooth: true, data: finishedRuns.map((r) => (r.quick_stats?.no_cnt || 0) + (r.quick_stats?.part_cnt || 0)), itemStyle: { color: '#ef4444' } },
           ],
         }
       : null

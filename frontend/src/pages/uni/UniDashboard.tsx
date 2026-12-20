@@ -65,10 +65,10 @@ export default function UniDashboard({ universityId, user, onNavigate, onToast }
           axisLabel: { fontSize: 11 },
         },
         series: [
-          { name: '已落实', type: 'bar', stack: 's', data: summary.dimensions.map((d: any) => d['已落实']), itemStyle: { color: '#10b981' } },
-          { name: '部分落实', type: 'bar', stack: 's', data: summary.dimensions.map((d: any) => d['部分落实']), itemStyle: { color: '#f59e0b' } },
-          { name: '未落实', type: 'bar', stack: 's', data: summary.dimensions.map((d: any) => d['未落实']), itemStyle: { color: '#ef4444' } },
-          { name: '待验证', type: 'bar', stack: 's', data: summary.dimensions.map((d: any) => d['待验证']), itemStyle: { color: '#94a3b8' } },
+          { name: '有', type: 'bar', stack: 's', data: summary.dimensions.map((d: any) => d['已落实']), itemStyle: { color: '#10b981' } },
+          { name: '基本有', type: 'bar', stack: 's', data: summary.dimensions.map((d: any) => d['部分落实']), itemStyle: { color: '#f59e0b' } },
+          { name: '完全没有', type: 'bar', stack: 's', data: summary.dimensions.map((d: any) => d['未落实']), itemStyle: { color: '#ef4444' } },
+          { name: '程序提示', type: 'bar', stack: 's', data: summary.dimensions.map((d: any) => d['待验证']), itemStyle: { color: '#94a3b8' } },
         ],
       }
     : null
@@ -112,17 +112,17 @@ export default function UniDashboard({ universityId, user, onNavigate, onToast }
           onClick={() => onNavigate('selfcheck')}
           className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm hover:border-blue-400 transition cursor-pointer"
         >
-          <div className="text-xs text-slate-500 font-medium">最新多模型自检落实率</div>
-          <div className="text-2xl font-extrabold text-amber-600 mt-1">
-            {summary ? `${summary.implemented_rate}%` : '未开展'}
+          <div className="text-xs text-slate-500 font-medium">最新制度覆盖完整性</div>
+          <div className="text-2xl font-extrabold text-blue-700 mt-1">
+            {summary ? (summary.overall_completeness_grade || '基本有') : '未开展'}
             {summary && (
               <span className="text-xs font-normal text-slate-500 ml-1">
-                ({vc['已落实'] || 0}/{summary.total_checkpoints})
+                (已有 {vc['已落实'] || 0}/{summary.total_checkpoints})
               </span>
             )}
           </div>
           <div className="text-[11px] text-slate-500 mt-1.5">
-            {summary ? `多模型一致率 ${summary.consistency_rate}% · 高风险 ${summary.high_risk_count} 项` : '配置模型 Key 后即可启动真实检测'}
+            {summary ? `多模型一致率 ${summary.consistency_rate}% · 重点衔接提示 ${summary.high_risk_count} 项` : '配置模型 Key 后即可启动查漏补缺'}
           </div>
         </div>
 
@@ -130,14 +130,14 @@ export default function UniDashboard({ universityId, user, onNavigate, onToast }
           onClick={() => onNavigate('audit')}
           className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm hover:border-blue-400 transition cursor-pointer"
         >
-          <div className="text-xs text-slate-500 font-medium">待处理问题 / 修复进度</div>
+          <div className="text-xs text-slate-500 font-medium">待补漏要点 / 修订推进</div>
           <div className="text-2xl font-extrabold text-rose-600 mt-1">
             {summary ? `${issueCount} 项` : '0 项'}
           </div>
           <div className="text-[11px] text-slate-500 mt-1.5">
             {summary
-              ? `未落实 ${vc['未落实'] || 0} · 部分落实 ${vc['部分落实'] || 0} · 待验证 ${vc['待验证'] || 0}`
-              : `已建修复任务 ${data.fix_counts?.total || 0} 项`}
+              ? `完全没有 ${vc['未落实'] || 0} · 基本有 ${vc['部分落实'] || 0} · 程序提示 ${vc['待验证'] || 0}`
+              : `已建修订任务 ${data.fix_counts?.total || 0} 项`}
           </div>
         </div>
       </div>

@@ -3,21 +3,22 @@ import sqlite3
 from typing import Any
 
 
-PROCEDURAL_CODES = {"A4.01", "A4.02", "A4.04", "C6.01", "C6.02", "C7a.01", "C7b.01", "F8a.01", "F8a.02", "F8a.03"}
-PROCEDURAL_KEYWORDS = (
-    "报审程序",
-    "随附",
-    "抽查",
-    "门户网站",
-    "网站专栏",
-    "公开页面",
-    "备案回执",
-    "发文签批",
-    "案卷抽查",
-    "运行证据",
-    "公开截图",
-    "合法性审查",
-)
+# Strictly pure procedural / formal filing / online-screenshot / case-file-only items (NEVER substantive text/clause rules!)
+PROCEDURAL_CODES = {
+    "A0.01",  # 前置清单编制
+    "A1.04",  # 配套材料核验流程(0分辅助)
+    "A2.01",  # 逐件提取辅助工作(0分辅助)
+    "A2.03",  # 定位及修订建议辅助(0分辅助)
+    "A4.04",  # 实施意见随附报审程序
+    "C6.01", "C6.02", "C6.03",  # 网站公开在线检测
+    "C7a.01", "C7b.01", "C7b.02",  # 审议记录与备案回执材料检测
+    "D13.01", "D13.04",  # 调取文件与场景标注辅助(0分)
+    "E9a.05",  # 配套材料完整性核验流程(0分)
+    "E12.04", "E12.05",  # 交叉核对与联动跟踪记录(0分)
+    "E13.01", "E13.02", "E13.03",  # 办结案卷抽查
+    "F8a.01", "F8a.02", "F8a.03", "F8a.04",  # 网站学风专栏与年报公开在线检测
+}
+PURE_PROCEDURAL_JUDGES = {"在线检测", "材料检测", "案卷抽查", "材料检测＋在线检测", "在线检测＋材料检测（强制填写证据索引）"}
 
 
 def _classify_checkpoint(cp: dict[str, Any]) -> dict[str, Any]:
@@ -39,12 +40,15 @@ def _classify_checkpoint(cp: dict[str, Any]) -> dict[str, Any]:
     cleaned_note = re.sub(r"\s{2,}", " ", cleaned_note).strip()
 
     # 2. Procedural / formal verification vs substantive policy clause
+    # NEVER classify substantive text/clause rules (文本比对/条款比对/veto items) as procedural!
+    veto_type = str(cp.get("veto_type") or "否").strip()
+    has_text_check = any(k in judge for k in ("文本比对", "条款比对", "结构检测", "语义", "负向检测"))
     is_proc = 0
-    if code in PROCEDURAL_CODES or ind_code in ("C6", "C7b", "E13", "F8a"):
+    if veto_type != "否":
+        is_proc = 0
+    elif code in PROCEDURAL_CODES or ind_code in ("C6", "C7a", "C7b", "E13", "F8a"):
         is_proc = 1
-    elif any(k in f"{name} {evidence} {judge} {note}" for k in PROCEDURAL_KEYWORDS):
-        is_proc = 1
-    elif "运行" in judge and "文本" not in judge:
+    elif (not has_text_check) and (judge.strip() in PURE_PROCEDURAL_JUDGES or "运行" in judge):
         is_proc = 1
 
     # 3. Importance / necessity classification
@@ -273,13 +277,17 @@ def _seed_authentic_benchmarks(conn: sqlite3.Connection) -> int:
 
 def apply_v21_enrichment(conn: sqlite3.Connection) -> dict[str, int]:
     """Idempotently enrich checkpoints (necessity/procedural/boundary/severity + A4 cleanup) and seed authentic benchmarks."""
+    # Auto-heal any DB where the earlier overly-broad procedural rule misclassified E3.01 as procedural
+    misclassified = conn.execute(
+        "SELECT COUNT(*) AS c FROM checkpoints WHERE checkpoint_code = 'E3.01' AND COALESCE(is_procedural, 0) = 1"
+    ).fetchone()["c"]
     cps = conn.execute("SELECT * FROM checkpoints").fetchall()
     updated = 0
     for r in cps:
         cp = dict(r)
-        # Only auto-classify if not yet classified (checklist_item empty) OR still has residual weight/scoring wording
         needs_update = (
-            not (cp.get("checklist_item") or "").strip()
+            misclassified > 0
+            or not (cp.get("checklist_item") or "").strip()
             or "分值不超过本项权重" in (cp.get("application_note") or "")
             or bool((cp.get("weight_ref") or "").strip())
         )

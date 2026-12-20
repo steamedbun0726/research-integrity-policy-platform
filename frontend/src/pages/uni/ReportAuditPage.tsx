@@ -305,7 +305,7 @@ export default function ReportAuditPage({
             { k: 'all', label: '全部' },
             { k: 'issue_divergence', label: `问题分歧 (${summary?.issue_divergence_count || 0})` },
             { k: 'issues', label: '全部问题' },
-            { k: 'passed_divergence', label: `已落实有分歧 (${summary?.passed_divergence_count || 0})` },
+            { k: 'passed_divergence', label: `已有项分歧 (${summary?.passed_divergence_count || 0})` },
             { k: 'high_risk', label: `高风险 (${summary?.high_risk_count || 0})` },
           ].map((f) => (
             <button
@@ -446,10 +446,10 @@ export default function ReportAuditPage({
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 mb-0.5">最终判定</label>
                     <select disabled={isReadOnly} value={reviewForm.final_verdict} onChange={(e) => setReviewForm({ ...reviewForm, final_verdict: e.target.value })} className="w-full rounded border border-slate-300 px-2 py-1 bg-white">
-                      <option value="已落实">已落实</option>
-                      <option value="部分落实">部分落实</option>
-                      <option value="未落实">未落实</option>
-                      <option value="待验证">待验证</option>
+                      <option value="已落实">有（已有条款覆盖）</option>
+                      <option value="部分落实">基本有（原则覆盖可细化）</option>
+                      <option value="未落实">完全没有（建议补充）</option>
+                      <option value="待验证">程序提示（非实体缺失）</option>
                     </select>
                   </div>
                   <div>

@@ -922,10 +922,10 @@ def render_report_html(report_id: int, include_audit_trail: bool = True, mode: s
 <body>
   <div class="cover">
     <div>
-      <div class="cover-badge">高校科研诚信与学风建设工作助手系统 · 制度合规性检测报告</div>
-      <div class="cover-title">{e(uni_name)}<br/>科研诚信与学风建设制度文件合规性检测报告</div>
-      <div class="cover-sub">依据《检测指标表（{e(ver_code)}）》 · 多模型同规则并行初检 + 仲裁模型汇总结论 + 人工复核留痕</div>
-      <div class="principle">声明（去评分化定位）：本报告严格遵循“不评分、不排名、服务高校制度建设”原则，逐检查点采用“已落实 / 部分落实 / 未落实 / 待验证”四态判定，所有结论均附条款级依据引用与整改建议。</div>
+      <div class="cover-badge">高校科研诚信与学风建设工作助手系统 · 制度修订前查漏补缺参考建议</div>
+      <div class="cover-title">{e(uni_name)}<br/>科研诚信与学风建设制度查漏补缺参考建议</div>
+      <div class="cover-sub">对照《检测指标表（{e(ver_code)}）》 · 按类别完整性（全覆盖 / 有 / 基本有 / 完全没有）呈现 · 附兄弟高校参考范例</div>
+      <div class="principle">声明（建议性定位）：本材料严格遵循“不打分、不排名、非考核评价”原则，采用“有就算”务实口径与“全覆盖 / 有 / 基本有 / 完全没有”类别完整性分级，旨在帮助高校在制度修订前查漏补缺、厘清边界灰色地带并借鉴优秀高校条款范例。</div>
       <table class="meta-tbl">
         <tbody>
           <tr><td>受检高校</td><td>{e(uni_name)}</td></tr>
@@ -953,15 +953,15 @@ def render_report_html(report_id: int, include_audit_trail: bool = True, mode: s
     <tbody>{docs_rows_html}</tbody>
   </table>
 
-  <h2>二、总体结论与六维度落实全景</h2>
+  <h2>二、总体覆盖概况与六大类别完整性</h2>
   <p>{e(narrative.get('overall_summary') or '')}</p>
   <div class="kpi-grid">
-    <div class="kpi-box"><div class="k">核验检查点</div><div class="v">{summary.get('total_checkpoints', 0)} 项</div></div>
-    <div class="kpi-box"><div class="k">已落实</div><div class="v" style="color:#059669">{vc.get('已落实', 0)} ({summary.get('implemented_rate', 0)}%)</div></div>
-    <div class="kpi-box"><div class="k">部分落实</div><div class="v" style="color:#d97706">{vc.get('部分落实', 0)} 项</div></div>
-    <div class="kpi-box"><div class="k">未落实</div><div class="v" style="color:#dc2626">{vc.get('未落实', 0)} 项</div></div>
-    <div class="kpi-box"><div class="k">待验证</div><div class="v" style="color:#475569">{vc.get('待验证', 0)} 项</div></div>
-    <div class="kpi-box"><div class="k">高风险提示</div><div class="v" style="color:#b91c1c">{summary.get('high_risk_count', 0)} 项</div></div>
+    <div class="kpi-box"><div class="k">总体完整性档位</div><div class="v" style="color:#1e3a8a">{e(summary.get('overall_completeness_grade') or '基本有')}</div></div>
+    <div class="kpi-box"><div class="k">已有条款（有）</div><div class="v" style="color:#059669">{vc.get('已落实', 0)} 项</div></div>
+    <div class="kpi-box"><div class="k">可细化（基本有）</div><div class="v" style="color:#d97706">{vc.get('部分落实', 0)} 项</div></div>
+    <div class="kpi-box"><div class="k">暂未覆盖（完全没有）</div><div class="v" style="color:#dc2626">{vc.get('未落实', 0)} 项</div></div>
+    <div class="kpi-box"><div class="k">程序性参考提示</div><div class="v" style="color:#475569">{vc.get('待验证', 0)} 项</div></div>
+    <div class="kpi-box"><div class="k">上位衔接重点提示</div><div class="v" style="color:#b91c1c">{summary.get('high_risk_count', 0)} 项</div></div>
   </div>
 
   <div style="margin:10px 0;">{_render_dimension_svg(summary.get('dimensions', []))}</div>
@@ -979,9 +979,9 @@ def render_report_html(report_id: int, include_audit_trail: bool = True, mode: s
 
   <h2>三、修订前查漏补缺建议与推进路线</h2>
   <p>{e(narrative.get('high_risk_analysis') or '')}</p>
-  <h3>（一）分阶段整改推进路线图</h3>
+  <h3>（一）分阶段修订推进建议</h3>
   {roadmap_html}
-  <h3>（二）重点问题与整改建议清单（共 {len(issue_arbs)} 项）</h3>
+  <h3>（二）优先补齐的核心缺口清单（共 {len(issue_arbs)} 项）</h3>
   {issues_html}
 
   {"" if is_compact else f'''

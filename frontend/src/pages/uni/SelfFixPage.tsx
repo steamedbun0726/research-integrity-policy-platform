@@ -96,7 +96,7 @@ export default function SelfFixPage({ universityId, user, onNavigate, onToast }:
       {items.length === 0 ? (
         <EmptyState
           title="当前暂无待修复问题项"
-          description="请先完成多模型检测与报告审核，在「检测报告审核」中点击“问题转入自我修复”即可自动导入全部未落实、部分落实与待验证检查点。"
+          description="请先完成查漏补缺对照，在「参考建议与审核」中点击“转修复”即可自动导入全部待补充与可细化要点。"
           action={
             <button onClick={() => onNavigate('audit')} className="bg-blue-600 text-white text-xs font-semibold px-4 py-2 rounded-lg cursor-pointer">
               前往检测报告审核
