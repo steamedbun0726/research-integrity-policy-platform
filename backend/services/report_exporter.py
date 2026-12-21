@@ -277,6 +277,37 @@ def _clean_clause_snippet(text: str, max_len: int = 240) -> str:
     return cut.rstrip("，、：:") + "……"
 
 
+def _condense_complete_text(text: str, target_len: int = 125) -> str:
+    """Strip verbose boilerplate prefixes and condense to complete sentences without EVER cutting mid-sentence."""
+    if not text:
+        return ""
+    s = re.sub(r"[\r\n]+", " ", text)
+    s = re.sub(r"\s{2,}", " ", s).strip()
+    # Strip verbose lead-in boilerplate labels
+    s = re.sub(r"^(合规缺口|制度缺口|问题定性|问题剖析|缺口说明|核验说明)[：:]\s*", "", s)
+    if len(s) <= target_len:
+        return s
+    # Split by Chinese sentence-ending period while preserving the period
+    sentences = [seg.strip() for seg in re.split(r"(?<=[。！？])", s) if seg.strip()]
+    if not sentences:
+        return s
+    out = ""
+    for sent in sentences:
+        if not out:
+            # Always keep the full first sentence intact — NEVER cut mid-sentence!
+            out = sent
+            if len(out) >= target_len:
+                break
+        elif len(out) + len(sent) <= target_len + 35:
+            out += sent
+        else:
+            break
+    # Ensure clean sentence ending
+    if out and out[-1] not in "。！？；":
+        out = out.rstrip("，、：:") + "。"
+    return out
+
+
 def _select_priority_gaps(arbs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Return ALL checkpoints with issues (not just high-risk), ordered by priority:
     1. 完全没有 (未落实)
@@ -382,14 +413,11 @@ def export_report_docx(report_id: int, include_audit_trail: bool = True, mode: s
         (1, "一、核查概况与送检制度清单"),
         (2, "（一）送检制度文件清单（效力基准）"),
         (1, "二、总体覆盖概况与六大类别完整性"),
-        (2, "（一）各类别已覆盖亮点"),
-        (2, "（二）科研诚信与学术不端交集及“灰色不管地带”补漏建议"),
-        (2, "（三）一般失信与严重失信分层分类处理建议"),
-        (2, "（四）校内不同制度间横向一致性与内部冲突提示"),
-        (2, "（五）兄弟高校优秀条款参考范例（修订借鉴）"),
+        (2, "（一）科研诚信与学术不端交集及“灰色不管地带”补漏建议"),
+        (2, "（二）一般失信与严重失信分层分类处理建议"),
+        (2, "（三）校内不同制度间横向一致性与内部冲突提示"),
+        (2, "（四）兄弟高校优秀条款参考范例（修订借鉴）"),
         (1, "三、全部待完善要点与修订建议清单"),
-        (2, "（一）分阶段修订推进建议"),
-        (2, "（二）全部待完善要点与修订建议一览表"),
     ]
     if not is_compact:
         toc_entries.append((1, f"四、逐检查点全量溯源底稿表（共 {len(arbs)} 项）"))
@@ -523,25 +551,18 @@ def export_report_docx(report_id: int, include_audit_trail: bool = True, mode: s
                 _set_cell_shading(cell, "F8FAFC")
             _style_run(cell.paragraphs[0].add_run(val), size_pt=9, bold=(j == 6))
 
-    # Key achievements
-    achievements = narrative.get("key_achievements") or []
-    if achievements:
-        _add_subheading(doc, "（一）各类别已覆盖亮点")
-        for line in achievements:
-            _add_body(doc, str(line), space_after=4, bold_prefix="▪ ")
-
     # Boundary & Grey Zone + Severity Tier Advice
     if narrative.get("boundary_and_grey_zone_advice"):
-        _add_subheading(doc, "（二）科研诚信与学术不端交集及“灰色不管地带”补漏建议")
+        _add_subheading(doc, "（一）科研诚信与学术不端交集及“灰色不管地带”补漏建议")
         _add_body(doc, str(narrative["boundary_and_grey_zone_advice"]))
     if narrative.get("severity_tier_advice"):
-        _add_subheading(doc, "（三）一般失信与严重失信分层分类处理建议")
+        _add_subheading(doc, "（二）一般失信与严重失信分层分类处理建议")
         _add_body(doc, str(narrative["severity_tier_advice"]))
 
     # Cross-Document Internal Consistency Highlight (C5.04 / C5.01)
     c504 = next((a for a in arbs if a.get("checkpoint_code") == "C5.04"), None)
     if c504:
-        _add_subheading(doc, "（四）校内不同制度间横向一致性与内部冲突提示")
+        _add_subheading(doc, "（三）校内不同制度间横向一致性与内部冲突提示")
         c504_v = VERDICT_DISPLAY.get(c504.get("final_verdict") or c504.get("arbiter_verdict") or "", "")
         _add_body(
             doc,
@@ -557,7 +578,7 @@ def export_report_docx(report_id: int, include_audit_trail: bool = True, mode: s
     benches_by_dim = summary.get("benchmarks_by_dim") or {}
     flat_benches = [b for blist in benches_by_dim.values() for b in blist[:1]]
     if flat_benches:
-        _add_subheading(doc, "（五）兄弟高校优秀条款参考范例（修订借鉴）")
+        _add_subheading(doc, "（四）兄弟高校优秀条款参考范例（修订借鉴）")
         for b in flat_benches[:6]:
             clean_txt = _clean_clause_snippet(b.get("clause_text") or "", max_len=240)
             _add_body(
@@ -573,27 +594,15 @@ def export_report_docx(report_id: int, include_audit_trail: bool = True, mode: s
     if narrative.get("high_risk_analysis"):
         _add_body(doc, narrative["high_risk_analysis"])
 
-    roadmap = narrative.get("remediation_roadmap") or []
-    if roadmap:
-        _add_subheading(doc, "（一）分阶段修订推进建议")
-        for phase in roadmap:
-            _add_body(
-                doc,
-                f"重点：{phase.get('focus', '')}；建议举措：" + "；".join(phase.get("actions") or []),
-                space_after=4,
-                bold_prefix=f"【{phase.get('phase', '')}】",
-            )
-
-    # ALL Issue Points Compact Table (ordered: 完全没有 -> 校内冲突/重点 -> 基本达标 -> 程序提示)
+    # ALL Issue Points Compact Table (concise, complete sentences, zero mid-sentence truncation!)
     all_issues = _select_priority_gaps(arbs)
     miss_cnt = sum(1 for a in all_issues if (a.get("final_verdict") or a.get("arbiter_verdict")) == "未落实")
     partial_cnt = sum(1 for a in all_issues if (a.get("final_verdict") or a.get("arbiter_verdict")) == "部分落实")
     proc_cnt = sum(1 for a in all_issues if (a.get("final_verdict") or a.get("arbiter_verdict")) == "待验证")
-    _add_subheading(doc, f"（二）全部待完善要点与修订建议一览表（共 {len(all_issues)} 项）")
     _add_body(
         doc,
         f"本表完整收录全部待完善要点（共 {len(all_issues)} 项），按优先级排序：暂未覆盖（完全没有）{miss_cnt} 项、"
-        f"校内冲突及可细化完善（基本达标）{partial_cnt} 项、程序性提示 {proc_cnt} 项，便于制度修订小组逐项查漏补缺。",
+        f"校内冲突及可细化完善（基本达标）{partial_cnt} 项、程序性提示 {proc_cnt} 项。",
         space_after=5,
     )
     if not all_issues:
@@ -617,8 +626,8 @@ def export_report_docx(report_id: int, include_audit_trail: bool = True, mode: s
             fv = a.get("final_verdict") or a.get("arbiter_verdict") or "待验证"
             _, _, v_rgb, v_bg = VERDICT_COLORS.get(fv, VERDICT_COLORS["待验证"])
             disp_v = VERDICT_DISPLAY.get(fv, fv)
-            ana = (a.get("issue_analysis") or "暂未在送检制度中检索到完整对应条款。")[:180]
-            sug = (a.get("final_fix_suggestion") or a.get("fix_suggestion") or "建议结合上位政策补充完善。")[:180]
+            ana = _condense_complete_text(a.get("issue_analysis") or "暂未在送检制度中检索到完整对应条款。", target_len=120)
+            sug = _condense_complete_text(a.get("final_fix_suggestion") or a.get("fix_suggestion") or "建议结合上位政策补充完善。", target_len=120)
             vals = [f"{a['checkpoint_code']} {a['checkpoint_name']}", disp_v, ana, sug]
             for j, val in enumerate(vals):
                 cell = row.cells[j]
@@ -858,8 +867,8 @@ def render_report_html(report_id: int, include_audit_trail: bool = True, mode: s
     for a in priority_gaps:
         fv_i = a.get("final_verdict") or a.get("arbiter_verdict") or "待验证"
         disp_v = VERDICT_DISPLAY.get(fv_i, fv_i)
-        ana = (a.get("issue_analysis") or "暂未在送检制度中检索到完整对应条款。")[:180]
-        sug = (a.get("final_fix_suggestion") or a.get("fix_suggestion") or "建议结合上位政策补充完善。")[:180]
+        ana = _condense_complete_text(a.get("issue_analysis") or "暂未在送检制度中检索到完整对应条款。", target_len=120)
+        sug = _condense_complete_text(a.get("final_fix_suggestion") or a.get("fix_suggestion") or "建议结合上位政策补充完善。", target_len=120)
         issue_boxes.append(
             f"<tr>"
             f"<td><b>{e(a['checkpoint_code'])}</b> {e(a['checkpoint_name'])}</td>"
@@ -886,7 +895,7 @@ def render_report_html(report_id: int, include_audit_trail: bool = True, mode: s
         c504_v = VERDICT_DISPLAY.get(c504_row.get("final_verdict") or c504_row.get("arbiter_verdict") or "", "")
         c504_sug = c504_row.get("final_fix_suggestion") or c504_row.get("fix_suggestion") or ""
         c504_html = (
-            f"<h3 id='sec2-4'>（四）校内不同制度间横向一致性与内部冲突提示</h3>"
+            f"<h3 id='sec2-3'>（三）校内不同制度间横向一致性与内部冲突提示</h3>"
             f"<p>对照本校《{e(c504_row.get('final_evidence_doc') or c504_row.get('evidence_doc') or '现行制度文件')}》横向核查（现状：{e(c504_v)}）："
             f"{e(c504_row.get('issue_analysis') or '未发现明显内部冲突。')}</p>"
             + (f"<p><b>校内制度衔接修订建议：</b>{e(c504_sug)}</p>" if c504_sug else "")
@@ -1050,13 +1059,10 @@ def render_report_html(report_id: int, include_audit_trail: bool = True, mode: s
       <li class="toc-l1"><a href="#sec1">一、核查概况与送检制度清单</a></li>
       <li class="toc-l2"><a href="#sec1-1">（一）送检制度文件清单（效力基准）</a></li>
       <li class="toc-l1"><a href="#sec2">二、总体覆盖概况与六大类别完整性</a></li>
-      <li class="toc-l2"><a href="#sec2-1">（一）各类别已覆盖亮点</a></li>
-      <li class="toc-l2"><a href="#sec2-2">（二）科研诚信与学术不端交集及灰色地带补漏建议</a></li>
-      <li class="toc-l2"><a href="#sec2-3">（三）一般失信与严重失信分层分类处理建议</a></li>
-      <li class="toc-l2"><a href="#sec2-4">（四）校内不同制度间横向一致性与内部冲突提示</a></li>
+      <li class="toc-l2"><a href="#sec2-1">（一）科研诚信与学术不端交集及灰色地带补漏建议</a></li>
+      <li class="toc-l2"><a href="#sec2-2">（二）一般失信与严重失信分层分类处理建议</a></li>
+      <li class="toc-l2"><a href="#sec2-3">（三）校内不同制度间横向一致性与内部冲突提示</a></li>
       <li class="toc-l1"><a href="#sec3">三、全部待完善要点与修订建议清单</a></li>
-      <li class="toc-l2"><a href="#sec3-1">（一）分阶段修订推进建议</a></li>
-      <li class="toc-l2"><a href="#sec3-2">（二）全部待完善要点与修订建议一览表</a></li>
       {"" if is_compact else f'<li class="toc-l1"><a href="#sec4">四、逐检查点全量溯源底稿表（共 {len(arbs)} 项）</a></li>'}
     </ul>
   </div>
@@ -1087,18 +1093,12 @@ def render_report_html(report_id: int, include_audit_trail: bool = True, mode: s
     <tbody>{dim_rows_html}</tbody>
   </table>
 
-  <h3 id="sec2-1">（一）各类别已覆盖亮点</h3>
-  <ul>{ach_html}</ul>
-
-  {f"<h3 id='sec2-2'>（二）科研诚信与学术不端交集及灰色地带补漏建议</h3><p>{e(narrative.get('boundary_and_grey_zone_advice') or '')}</p>" if narrative.get('boundary_and_grey_zone_advice') else ""}
-  {f"<h3 id='sec2-3'>（三）一般失信与严重失信分层分类处理建议</h3><p>{e(narrative.get('severity_tier_advice') or '')}</p>" if narrative.get('severity_tier_advice') else ""}
+  {f"<h3 id='sec2-1'>（一）科研诚信与学术不端交集及灰色地带补漏建议</h3><p>{e(narrative.get('boundary_and_grey_zone_advice') or '')}</p>" if narrative.get('boundary_and_grey_zone_advice') else ""}
+  {f"<h3 id='sec2-2'>（二）一般失信与严重失信分层分类处理建议</h3><p>{e(narrative.get('severity_tier_advice') or '')}</p>" if narrative.get('severity_tier_advice') else ""}
   {c504_html}
 
-  <h2 id="sec3">三、全部待完善要点与修订建议清单</h2>
+  <h2 id="sec3">三、全部待完善要点与修订建议清单（共 {len(issue_arbs)} 项）</h2>
   <p>{e(narrative.get('high_risk_analysis') or '')}</p>
-  <h3 id="sec3-1">（一）分阶段修订推进建议</h3>
-  {roadmap_html}
-  <h3 id="sec3-2">（二）全部待完善要点与修订建议一览表（共 {len(issue_arbs)} 项）</h3>
   {issues_html}
 
   {"" if is_compact else f'''
